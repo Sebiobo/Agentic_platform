@@ -11,6 +11,7 @@ from models.user import User
 from schemas.token import Token
 from schemas.user import UserCreate, UserRead
 from services.user import authenticate_user, create_user, get_user_by_email
+
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
@@ -46,6 +47,7 @@ async def login(
         )
     return Token(access_token=create_access_token(user.id))
 
+
 @router.get("/me", response_model=UserRead)
-async def read_me(current_user:Annotated[UserRead, Depends(get_current_user)]):
+async def read_me(current_user: Annotated[UserRead, Depends(get_current_user)]):
     return current_user
