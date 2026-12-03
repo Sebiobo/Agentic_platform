@@ -29,3 +29,5 @@ workspace/
 .idea/
 .DS_Store
 Thumbs.db
+
+.cline/

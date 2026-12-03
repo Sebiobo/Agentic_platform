@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_current_user
 from core.security import create_access_token
 from db.session import get_db
-from models.user import User
 from schemas.token import Token
 from schemas.user import UserCreate, UserRead
 from services.user import authenticate_user, create_user, get_user_by_email

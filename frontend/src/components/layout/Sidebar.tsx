@@ -2,11 +2,20 @@ import { Link } from "react-router-dom";
 import { MenuIcon, PlusIcon } from "../ui/icons";
 import styles from "./Sidebar.module.css";
 
+export type SidebarConversation = {
+  id: string;
+  title: string | null;
+};
+
 type SidebarProps = {
   isOpen: boolean;
   onToggle: () => void;
   profileName: string;
   profileLabel: string;
+  conversations: SidebarConversation[];
+  activeConversationId: string | null;
+  onSelectConversation: (id: string) => void;
+  onNewChat: () => void;
 };
 
 export default function Sidebar({
@@ -14,6 +23,10 @@ export default function Sidebar({
   onToggle,
   profileName,
   profileLabel,
+  conversations,
+  activeConversationId,
+  onSelectConversation,
+  onNewChat,
 }: SidebarProps) {
   return (
     <>
@@ -40,7 +53,7 @@ export default function Sidebar({
         inert={!isOpen}
       >
         <div className={styles.header}>
-          <Link to="/" className={styles.logo}>
+          <Link to="/" className={styles.logo} onClick={onNewChat}>
             Build<span>AI</span>
           </Link>
 
@@ -55,11 +68,31 @@ export default function Sidebar({
         </div>
 
         <nav className={styles.navigation}>
-          <Link to="/" className={styles.navLink}>
+          <Link to="/" className={styles.navLink} onClick={onNewChat}>
             <PlusIcon />
             New chat
           </Link>
         </nav>
+
+        {conversations.length > 0 && (
+          <div className={styles.history}>
+            <span className={styles.sectionTitle}>Recent</span>
+            {conversations.map((conv) => (
+              <button
+                key={conv.id}
+                type="button"
+                className={`${styles.navLink} ${
+                  conv.id === activeConversationId ? styles.active : ""
+                }`}
+                onClick={() => onSelectConversation(conv.id)}
+              >
+                <span className={styles.profileName}>
+                  {conv.title || "New conversation"}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className={styles.profile}>
           <div className={styles.avatar}>
