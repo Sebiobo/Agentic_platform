@@ -1,6 +1,18 @@
+from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+ProjectStatus = Literal[
+    "planning",
+    "needs_clarification",
+    "ready_for_approval",
+    "approved",
+    "generating",
+    "preview_ready",
+    "failed",
+]
 
 
 class PlannedFeature(BaseModel):
@@ -16,7 +28,6 @@ class PlannedPage(BaseModel):
 
 
 class ProjectPlan(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
     summary: str = Field(min_length=1, max_length=1000)
     target_users: str = Field(min_length=1, max_length=500)
     stack: Literal["react_vite_typescript"] = "react_vite_typescript"
@@ -26,4 +37,18 @@ class ProjectPlan(BaseModel):
     assumptions: list[str] = Field(default_factory=list, max_length=10)
     open_questions: list[str] = Field(default_factory=list, max_length=10)
     acceptance_criteria: list[str] = Field(min_length=1, max_length=20)
-    status: Literal["needs_clarification", "ready_for_approval"]
+
+
+class ProjectCreate(BaseModel):
+    initial_prompt: str = Field(min_length=1, max_length=20000)
+
+
+class ProjectRead(BaseModel):
+    id: UUID
+    title: str
+    status: ProjectStatus
+    plan: ProjectPlan | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

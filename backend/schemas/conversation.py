@@ -6,11 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ConversationCreate(BaseModel):
-    title: str | None = Field(default=None, max_length=200)
+    project_id: UUID
 
 
 class ConversationRead(BaseModel):
     id: UUID
+    project_id: UUID
     title: str | None
     created_at: datetime
     updated_at: datetime

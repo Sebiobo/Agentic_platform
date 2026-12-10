@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { createProject } from "../projects/api";
 import { ChatContext, type Conversation, type Message } from "./context";
 import * as chatApi from "./api";
 
@@ -91,8 +92,10 @@ export function ChatProvider({ children }: ChatProviderProps) {
         let targetConversationId = activeConversationId;
 
         if (!targetConversationId) {
-          const title = trimmed.length > 50 ? `${trimmed.slice(0, 50)}...` : trimmed;
-          const newConversation = await chatApi.createConversation({ title });
+          const project = await createProject(trimmed);
+          const newConversation = await chatApi.createConversation({
+            project_id: project.id,
+          });
           targetConversationId = newConversation.id;
           setActiveConversationId(newConversation.id);
           setConversations((prev) => [newConversation, ...prev]);

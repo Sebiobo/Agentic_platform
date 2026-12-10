@@ -2,6 +2,7 @@ import { createContext } from "react";
 
 export interface Conversation {
   id: string;
+  project_id: string;
   title: string | null;
   created_at: string;
   updated_at: string;

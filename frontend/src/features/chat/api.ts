@@ -2,7 +2,7 @@ import { apiFetch } from "../../lib/apiClient";
 import type { Conversation, Message } from "./context";
 
 export type CreateConversationData = {
-  title?: string | null;
+  project_id: string;
 };
 
 export type SendMessageData = {
@@ -28,7 +28,7 @@ export async function getConversations(): Promise<Conversation[]> {
 }
 
 export async function createConversation(
-  data: CreateConversationData = {}
+  data: CreateConversationData
 ): Promise<Conversation> {
   const res = await apiFetch("/api/conversations", {
     method: "POST",

@@ -6,22 +6,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.conversations import Conversation
 from models.messages import Message
+from models.project import Project
+from services.project import get_project
 
 
 async def create_conversation(
-    db: AsyncSession, user_id: UUID, title: str | None = None
-) -> Conversation:
-    conversation = Conversation(user_id=user_id, title=title)
+    db: AsyncSession, user_id: UUID, project_id: UUID
+) -> Conversation | None:
+    project = await get_project(db, user_id, project_id)
+    if project is None:
+        return None
+
+    conversation = Conversation(project_id=project.id, project=project)
     db.add(conversation)
     await db.commit()
     await db.refresh(conversation)
+    conversation.project = project
     return conversation
 
 
 async def list_conversations(db: AsyncSession, user_id: UUID) -> list[Conversation]:
     result = await db.scalars(
         select(Conversation)
-        .where(Conversation.user_id == user_id)
+        .join(Project)
+        .where(Project.user_id == user_id)
         .order_by(Conversation.updated_at.desc())
     )
     return list(result.all())
@@ -31,9 +39,11 @@ async def get_conversation(
     db: AsyncSession, user_id: UUID, conversation_id: UUID
 ) -> Conversation | None:
     result = await db.scalars(
-        select(Conversation).where(
+        select(Conversation)
+        .join(Project)
+        .where(
             Conversation.id == conversation_id,
-            Conversation.user_id == user_id,
+            Project.user_id == user_id,
         )
     )
     return result.first()

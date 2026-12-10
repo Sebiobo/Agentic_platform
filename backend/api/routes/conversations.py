@@ -47,11 +47,17 @@ async def create_new_conversation(
     db: DbSession,
     current_user: CurrentUser,
 ) -> ConversationRead:
-    return await create_conversation(
+    conversation = await create_conversation(
         db=db,
         user_id=current_user.id,
-        title=payload.title,
+        project_id=payload.project_id,
     )
+    if conversation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project not found",
+        )
+    return conversation
 
 
 @router.get("", response_model=list[ConversationRead])
