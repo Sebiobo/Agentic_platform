@@ -49,6 +49,15 @@ async def get_conversation(
     return result.first()
 
 
+async def get_project_conversation(
+    db: AsyncSession, project_id: UUID
+) -> Conversation | None:
+    result = await db.scalars(
+        select(Conversation).where(Conversation.project_id == project_id)
+    )
+    return result.first()
+
+
 async def add_message(
     db: AsyncSession, conversation: Conversation, role: str, content: str
 ) -> Message:
