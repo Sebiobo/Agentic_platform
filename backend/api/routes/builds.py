@@ -1,8 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 
 from api.deps import CurrentUser, DbSession
+from builder import run_build
 from schemas.build import BuildRead
 from services.build import (
     ActiveBuildExistsError,
@@ -25,11 +26,14 @@ router = APIRouter(prefix="/api/projects", tags=["builds"])
 )
 async def create_project_build(
     project_id: UUID,
+    background_tasks: BackgroundTasks,
     db: DbSession,
     current_user: CurrentUser,
 ) -> BuildRead:
     try:
-        return await create_build(db, current_user.id, project_id)
+        build = await create_build(db, current_user.id, project_id)
+        background_tasks.add_task(run_build, build.id)
+        return build
     except BuildProjectNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

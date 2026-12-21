@@ -78,6 +78,12 @@
   }
 }
 
+.planRail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 @media (min-width: 1181px) {
   .workspaceActive {
     max-width: calc(

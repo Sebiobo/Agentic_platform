@@ -14,6 +14,9 @@ BUILD_TEMPLATE_VERSION = "v1"
 # Builds in these statuses are still in flight and must not be duplicated.
 ACTIVE_BUILD_STATUSES = {"queued", "running"}
 
+# "failed" means the previous build attempt failed and the locked plan can be retried.
+BUILDABLE_PROJECT_STATUSES = {"approved", "failed"}
+
 
 class BuildError(Exception):
     """Base class for build failures."""
@@ -60,7 +63,7 @@ async def create_build(
     if project.plan is None:
         raise MissingBuildPlanError("Project has no plan to build")
 
-    if project.status != "approved":
+    if project.status not in BUILDABLE_PROJECT_STATUSES:
         raise ProjectNotBuildableError(project.status)
 
     active_result = await db.scalars(

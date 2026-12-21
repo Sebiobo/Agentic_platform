@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import { BuildProvider } from "./features/builds/BuildProvider";
 import { ChatProvider } from "./features/chat/ChatProvider";
 import { PlannerProvider } from "./features/planner/PlannerProvider";
 import PublicPage from "./pages/public/PublicPage";
@@ -13,7 +14,9 @@ export default function App() {
         element={
           <ChatProvider>
             <PlannerProvider>
-              <PublicPage />
+              <BuildProvider>
+                <PublicPage />
+              </BuildProvider>
             </PlannerProvider>
           </ChatProvider>
         }

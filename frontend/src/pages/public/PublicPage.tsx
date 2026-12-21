@@ -4,6 +4,7 @@ import UserMenu from "../../features/auth/components/UserMenu";
 import { useAuth } from "../../features/auth/useAuth";
 import PromptBox from "../../features/chat/components/PromptBox";
 import { useChat } from "../../features/chat/useChat";
+import BuildPanel from "../../features/builds/components/BuildPanel";
 import ProjectPlanPanel from "../../features/planner/components/ProjectPlanPanel";
 import styles from "./PublicPage.module.css";
 
@@ -86,6 +87,7 @@ export default function PublicPage() {
             {hasActiveConversation && (
               <div className={styles.planRail}>
                 <ProjectPlanPanel />
+                <BuildPanel />
               </div>
             )}
           </div>

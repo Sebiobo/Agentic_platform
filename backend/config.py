@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     ALGORITHM: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
     GEMINI_API_KEY: str | None = None
+    GROQ_API_KEY: str | None = None
+    BUILD_WORKSPACE_DIR: str = "../workspace"
+    BUILD_MAX_REPAIR_ROUNDS: int = 3
+    BUILD_COMMAND_TIMEOUT_SECONDS: int = 300
 
 
 settings = Settings()
