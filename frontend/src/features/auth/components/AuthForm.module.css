@@ -11,10 +11,10 @@
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
-  animation: appear var(--duration-base) var(--ease) both;
+  animation: appear-from-above var(--duration-base) var(--ease) both;
 }
 
-@keyframes appear {
+@keyframes appear-from-above {
   from {
     opacity: 0;
     transform: translateY(-4px);

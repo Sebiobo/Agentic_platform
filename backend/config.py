@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     BUILD_WORKSPACE_DIR: str = "../workspace"
     BUILD_MAX_REPAIR_ROUNDS: int = 3
     BUILD_COMMAND_TIMEOUT_SECONDS: int = 300
+    SANDBOX_BUILD_TIMEOUT_SECONDS: int = 600
+    SANDBOX_START_TIMEOUT_SECONDS: int = 30
 
 
 settings = Settings()

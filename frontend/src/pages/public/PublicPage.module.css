@@ -2,15 +2,22 @@
   min-height: 100vh;
 }
 
+/* The sidebar is an overlay pane: content never shifts, so the centered
+   hero and the topbar keep their position when toggling (transform-only
+   motion on the sidebar itself, no layout animation here). */
 .content {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  transition: margin-left var(--duration-base) var(--ease);
 }
 
-.shifted {
-  margin-left: var(--sidebar-width);
+/* At plan-rail widths the sidebar reserves a gutter instead of overlaying
+   the centered workspace. The gutter is constant, so toggling the sidebar
+   never shifts the content. */
+@media (min-width: 1181px) {
+  .content {
+    padding-left: var(--sidebar-width);
+  }
 }
 
 .topbar {
@@ -19,6 +26,7 @@
   align-items: center;
   min-height: 68px;
   padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--border);
 }
 
 .main {
@@ -52,30 +60,37 @@
   max-width: var(--content-width);
   min-width: 0;
   text-align: center;
-  animation: appear var(--duration-slow) var(--ease) both;
 }
 
+/* One orchestrated entrance: title, subtitle, composer, chips stagger in
+   reading order (60ms beats, overlapping slow ease). */
 .title {
   margin-bottom: var(--space-3);
-  font-size: var(--text-3xl);
-  letter-spacing: -0.03em;
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .subtitle {
   margin-bottom: var(--space-6);
   color: var(--text-muted);
+  animation:
+    var(--keyframes-appear) var(--duration-slow) var(--ease) 60ms both;
 }
 
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .planRail {
@@ -100,11 +115,16 @@
   }
 }
 
-@media (max-width: 768px) {
-  .shifted {
-    margin-left: 0;
+/* Tablet widths: plan and build sit side by side instead of stacking tall. */
+@media (min-width: 769px) and (max-width: 1180px) {
+  .planRail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
+}
 
+@media (max-width: 768px) {
   .topbar {
     padding: var(--space-4);
   }
@@ -119,10 +139,41 @@
 }
 
 .message {
-  padding: var(--space-4);
-  background: var(--surface);
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+}
+
+.message:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.message:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.message:nth-child(4) {
+  animation-delay: 180ms;
+}
+
+.message:nth-child(n + 5) {
+  animation-delay: 240ms;
+}
+
+/* User thoughts are lit panes, right-aligned; assistant replies are plain
+   clear panes at reading width. Tint + alignment carry the difference. */
+.messageUser {
+  align-self: flex-end;
+  width: fit-content;
+  max-width: 85%;
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+}
+
+.messageAssistant {
+  align-self: stretch;
+  background: var(--surface);
 }
 
 .messageRole {
@@ -130,8 +181,12 @@
   margin-bottom: var(--space-1);
   color: var(--text-muted);
   font-size: var(--text-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+}
+
+.messageUser .messageRole {
+  color: var(--accent);
 }
 
 .messageContent {
@@ -141,6 +196,7 @@
 
 .error {
   margin-bottom: var(--space-3);
-  color: #ef4444;
+  color: var(--danger);
   font-size: var(--text-sm);
+  text-align: left;
 }

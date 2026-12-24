@@ -86,9 +86,12 @@ export default function SignUpPage() {
           maxLength={128}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          aria-describedby="password-hint"
           required
         >
-          <p className={styles.hint}>At least 8 characters.</p>
+          <p id="password-hint" className={styles.hint}>
+            At least 8 characters.
+          </p>
         </AuthField>
 
         <AuthField

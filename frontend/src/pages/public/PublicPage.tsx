@@ -9,8 +9,10 @@ import ProjectPlanPanel from "../../features/planner/components/ProjectPlanPanel
 import styles from "./PublicPage.module.css";
 
 export default function PublicPage() {
+  // Open by default only at plan-rail widths, where the CSS gutter reserves
+  // the sidebar's space; below that the overlay would cover the hero.
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => window.matchMedia("(min-width: 769px)").matches,
+    () => window.matchMedia("(min-width: 1181px)").matches,
   );
   const { user } = useAuth();
   const {
@@ -39,7 +41,7 @@ export default function PublicPage() {
         onNewChat={startNewChat}
       />
 
-      <div className={`${styles.content} ${sidebarOpen ? styles.shifted : ""}`}>
+      <div className={styles.content}>
         <header className={styles.topbar}>
           <UserMenu />
         </header>
@@ -57,18 +59,35 @@ export default function PublicPage() {
             <section className={styles.hero}>
               {!hasMessages ? (
                 <>
-                  <h1 className={styles.title}>What are we building today?</h1>
+                  <h1
+                    className={hasMessages ? styles.srOnly : styles.title}
+                  >
+                    What are we building today?
+                  </h1>
                   <p className={styles.subtitle}>
                     Describe your idea and let's turn it into an app.
                   </p>
                 </>
               ) : (
-                <div className={styles.messages}>
+                <div
+                  className={styles.messages}
+                  role="log"
+                  aria-label="Conversation"
+                >
                   {isLoadingMessages ? (
-                    <p className={styles.subtitle}>Loading messages...</p>
+                    <p className={styles.subtitle} role="status">
+                      Loading messages...
+                    </p>
                   ) : (
                     messages.map((msg) => (
-                      <div key={msg.id} className={styles.message}>
+                      <div
+                        key={msg.id}
+                        className={`${styles.message} ${
+                          msg.role === "user"
+                            ? styles.messageUser
+                            : styles.messageAssistant
+                        }`}
+                      >
                         <strong className={styles.messageRole}>
                           {msg.role === "user" ? "You" : "Assistant"}
                         </strong>
@@ -79,7 +98,11 @@ export default function PublicPage() {
                 </div>
               )}
 
-              {error && <p className={styles.error}>{error}</p>}
+              {error && (
+                <p className={styles.error} role="alert">
+                  {error}
+                </p>
+              )}
 
               <PromptBox />
             </section>

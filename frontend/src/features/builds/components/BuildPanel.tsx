@@ -3,6 +3,7 @@ import { usePlanner } from "../../planner/usePlanner";
 import type { BuildPhase, BuildStatus } from "../api";
 import { useBuild } from "../useBuild";
 import styles from "./BuildPanel.module.css";
+import PreviewPanel from "./PreviewPanel";
 
 const STATUS_LABELS: Record<BuildStatus, string> = {
   queued: "Queued",
@@ -92,18 +93,21 @@ export default function BuildPanel() {
       )}
 
       {build?.status === "succeeded" && (
-        <div className={styles.successNotice} role="status">
-          <span className={styles.successDot} aria-hidden="true" />
-          <span>
-            Build succeeded (attempt {build.attempt}, build{" "}
-            <code className={styles.code}>{build.id.slice(0, 8)}</code>).
-            Generated files are on the backend host under{" "}
-            <code className={styles.code}>
-              backend/workspace/{build.id}/
-            </code>
-            .
-          </span>
-        </div>
+        <>
+          <div className={styles.successNotice} role="status">
+            <span className={styles.successDot} aria-hidden="true" />
+            <span>
+              Build succeeded (attempt {build.attempt}, build{" "}
+              <code className={styles.code}>{build.id.slice(0, 8)}</code>).
+              Generated files are on the backend host under{" "}
+              <code className={styles.code}>
+                workspace/{project.id}/
+              </code>
+              .
+            </span>
+          </div>
+          <PreviewPanel />
+        </>
       )}
 
       {build?.status === "failed" && (

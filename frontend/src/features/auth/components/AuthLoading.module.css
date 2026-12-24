@@ -1,0 +1,25 @@
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 40vh;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+}
+
+.compact {
+  min-height: 40px;
+  justify-content: flex-end;
+  animation: none;
+}
+
+.pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
+}

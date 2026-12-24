@@ -1,9 +1,12 @@
 .forgot {
-  color: var(--text-muted);
+  color: var(--accent);
   font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
   transition: color var(--duration-fast) var(--ease);
 }
 
 .forgot:hover {
-  color: var(--text);
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

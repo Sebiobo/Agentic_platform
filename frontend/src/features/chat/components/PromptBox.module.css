@@ -1,24 +1,31 @@
 .wrapper {
   text-align: left;
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 120ms both;
 }
 
+/* The composer is the one lit pane in the first viewport. */
 .box {
-  padding: var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
   transition:
     border-color var(--duration-fast) var(--ease),
-    box-shadow var(--duration-fast) var(--ease);
+    box-shadow var(--duration-fast) var(--ease),
+    transform var(--duration-fast) var(--ease);
 }
 
 .box:hover {
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 
 .box:focus-within {
-  border-color: var(--text-muted);
-  box-shadow: 0 0 0 3px var(--ring);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--ring),
+    var(--shadow-lg);
+  transform: translateY(-1px);
 }
 
 .textarea {
@@ -28,6 +35,8 @@
   resize: none;
   background: transparent;
   border: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-normal);
 }
 
 .textarea:focus,
@@ -50,7 +59,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 36px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   color: var(--text-muted);
   border-radius: var(--radius-md);
@@ -60,26 +69,32 @@
     color var(--duration-fast) var(--ease);
 }
 
-.attach:hover {
+.attach:hover:not(:disabled) {
   color: var(--text);
   background: var(--surface-hover);
+}
+
+.attach:disabled {
+  opacity: 0.55;
 }
 
 .send {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   color: var(--accent-contrast);
   background: var(--accent);
   border-radius: var(--radius-full);
   transition:
     transform var(--duration-fast) var(--ease),
+    background-color var(--duration-fast) var(--ease),
     opacity var(--duration-fast) var(--ease);
 }
 
 .send:hover:not(:disabled) {
-  opacity: 0.88;
+  background: var(--accent-hover);
+  transform: translateY(-1px);
 }
 
 .send:active:not(:disabled) {
@@ -87,7 +102,21 @@
 }
 
 .send:disabled {
-  opacity: 0.3;
+  color: var(--text-faint);
+  background: var(--surface-hover);
+  opacity: 0.6;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .suggestions {
@@ -100,20 +129,44 @@
   list-style: none;
 }
 
+.suggestions li {
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+}
+
+.suggestions li:nth-child(1) {
+  animation-delay: 180ms;
+}
+
+.suggestions li:nth-child(2) {
+  animation-delay: 240ms;
+}
+
+.suggestions li:nth-child(3) {
+  animation-delay: 300ms;
+}
+
 .chip {
+  min-height: 44px;
   padding: var(--space-2) var(--space-4);
   color: var(--text-muted);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
   font-size: var(--text-sm);
   transition:
     background-color var(--duration-fast) var(--ease),
     border-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
+    color var(--duration-fast) var(--ease),
+    transform var(--duration-fast) var(--ease);
 }
 
 .chip:hover {
   color: var(--text);
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.chip:active {
+  transform: scale(0.97);
 }

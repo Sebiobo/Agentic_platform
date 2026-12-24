@@ -16,6 +16,7 @@ description: Repository-specific guidance for implementing or reviewing React fr
 - Use a same-named `*.module.css` file for each page or component, following the repository convention.
 - Use CSS variables from `frontend/src/styles/tokens.css` when a token exists. Keep global styles in `frontend/src/styles/`.
 - Preserve existing accessibility, responsive, loading, empty, and error-state patterns; do not introduce a new UI dependency without approval.
+- For new pages or visual redesigns, also load the `frontend-design` skill for visual direction. This skill and `AGENTS.md` win on conflict: use existing tokens and patterns instead of inventing a new palette or type system.
 - Keep one React component per file and follow the existing TypeScript formatting and naming conventions.
 
 ## Completion report

@@ -139,7 +139,8 @@ uv run alembic revision --autogenerate -m "describe change"
 - Put shared generic UI in `frontend/src/components/ui/`.
 - Put layout components in `frontend/src/components/layout/`.
 - Use React Context providers and separate `context.ts` / `use*.ts` hooks,
-  following `features/auth` and `features/chat`.
+  following the existing features (`auth`, `chat`, `projects`, `builds`,
+  `planner`).
 - Use the shared `apiFetch` helper from `frontend/src/lib/apiClient.ts`.
 - Keep the frontend dependency direction one-way.
 

@@ -3,9 +3,10 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .header {
@@ -47,7 +48,7 @@
 
 .status[data-status="ready_for_approval"] .statusDot,
 .status[data-status="approved"] .statusDot {
-  background: var(--text);
+  background: var(--accent);
 }
 
 .status[data-status="needs_clarification"] .statusDot,
@@ -101,15 +102,17 @@
   height: 10px;
   background: var(--surface-hover);
   border-radius: var(--radius-sm);
-  animation: pulse 1.4s var(--ease) infinite;
+  animation: var(--keyframes-pulse) 1.4s var(--ease) infinite;
 }
 
 .skeleton span:nth-child(2) {
   width: 85%;
+  animation-delay: -0.45s;
 }
 
 .skeleton span:nth-child(3) {
   width: 62%;
+  animation-delay: -0.9s;
 }
 
 .actions {
@@ -137,9 +140,9 @@
 .pulse {
   width: 8px;
   height: 8px;
-  background: var(--text-muted);
+  background: var(--accent);
   border-radius: var(--radius-full);
-  animation: pulse 1.1s var(--ease) infinite;
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
 
 .approvalStatus {
@@ -158,7 +161,7 @@
   color: var(--text);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-  background: var(--surface-hover);
+  background: var(--accent-soft);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
 }
@@ -167,7 +170,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  background: var(--text);
+  background: var(--accent);
   border-radius: var(--radius-full);
 }
 
@@ -180,7 +183,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  animation: reveal var(--duration-slow) var(--ease) both;
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .summary {
@@ -226,7 +229,6 @@
   flex-direction: column;
   gap: var(--space-2);
   padding-left: var(--space-4);
-  border-left: 1px solid var(--border-strong);
 }
 
 .groupTitle {
@@ -324,7 +326,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
-  background: var(--surface-hover);
+  background: var(--accent-soft);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
 }
@@ -337,27 +339,4 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
-}
-
-@keyframes reveal {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-
-  50% {
-    opacity: 1;
-  }
 }

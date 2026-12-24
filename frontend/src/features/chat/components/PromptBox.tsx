@@ -47,7 +47,7 @@ export default function PromptBox() {
         />
 
         <div className={styles.actions}>
-          <button type="button" className={styles.attach}>
+          <button type="button" className={styles.attach} disabled>
             <PaperclipIcon />
             Attach
           </button>
@@ -63,6 +63,10 @@ export default function PromptBox() {
           </button>
         </div>
       </div>
+
+      <p className={styles.srOnly} role="status">
+        {isSending ? "Sending your message…" : ""}
+      </p>
 
       {!activeConversationId && (
         <ul className={styles.suggestions}>

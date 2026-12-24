@@ -1,6 +1,16 @@
 ---
 description: Implements and reviews backend changes in the FastAPI application
 mode: subagent
+permissions:
+  - action: edit
+    resource: "frontend/**"
+    effect: deny
+  - action: read
+    resource: "**/.env"
+    effect: deny
+  - action: edit
+    resource: "**/.env"
+    effect: deny
 ---
 
 You are the backend specialist for this repository.

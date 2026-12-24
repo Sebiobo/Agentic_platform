@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { MenuIcon, PlusIcon } from "../ui/icons";
 import styles from "./Sidebar.module.css";
@@ -28,14 +29,34 @@ export default function Sidebar({
   onSelectConversation,
   onNewChat,
 }: SidebarProps) {
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(isOpen);
+
+  // Esc closes the drawer; focus returns to the toggle that reopens it.
+  useEffect(() => {
+    if (!isOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") onToggle();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onToggle]);
+
+  useEffect(() => {
+    if (wasOpenRef.current && !isOpen) openButtonRef.current?.focus();
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+
   return (
     <>
       {!isOpen && (
         <button
+          ref={openButtonRef}
           type="button"
           className={styles.openButton}
           onClick={onToggle}
           aria-label="Open sidebar"
+          aria-expanded={isOpen}
         >
           <MenuIcon />
         </button>
@@ -62,6 +83,7 @@ export default function Sidebar({
             className={styles.iconButton}
             onClick={onToggle}
             aria-label="Close sidebar"
+            aria-expanded={isOpen}
           >
             <MenuIcon />
           </button>
@@ -81,6 +103,9 @@ export default function Sidebar({
               <button
                 key={conv.id}
                 type="button"
+                aria-current={
+                  conv.id === activeConversationId ? "true" : undefined
+                }
                 className={`${styles.navLink} ${
                   conv.id === activeConversationId ? styles.active : ""
                 }`}

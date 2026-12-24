@@ -3,9 +3,10 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 80ms both;
 }
 
 .header {
@@ -46,12 +47,12 @@
 }
 
 .status[data-status="running"] .statusDot {
-  background: var(--text);
-  animation: pulse 1.1s var(--ease) infinite;
+  background: var(--accent);
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
 
 .status[data-status="succeeded"] .statusDot {
-  background: var(--text);
+  background: var(--success);
 }
 
 .status[data-status="failed"] .statusDot {
@@ -115,9 +116,9 @@
   flex: none;
   width: 8px;
   height: 8px;
-  background: var(--text-muted);
+  background: var(--accent);
   border-radius: var(--radius-full);
-  animation: pulse 1.1s var(--ease) infinite;
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
 
 .hint {
@@ -150,7 +151,7 @@
   width: 8px;
   height: 8px;
   margin-top: var(--space-1);
-  background: var(--text);
+  background: var(--success);
   border-radius: var(--radius-full);
 }
 
@@ -164,15 +165,4 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-
-  50% {
-    opacity: 1;
-  }
 }

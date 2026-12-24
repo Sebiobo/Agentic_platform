@@ -11,7 +11,11 @@ import {
   BuildApiError,
   createBuild,
   getLatestBuild,
+  getPreview,
+  startPreview as startPreviewRequest,
+  stopPreview as stopPreviewRequest,
   type Build,
+  type ProjectPreview,
 } from "./api";
 import { BuildContext, type BuildContextValue } from "./context";
 
@@ -54,6 +58,52 @@ function describeLoadError(error: unknown): string {
   return "The build status could not be loaded. Try again.";
 }
 
+function describePreviewLoadError(error: unknown): string {
+  if (error instanceof BuildApiError) {
+    if (error.status === 401) {
+      return "Sign in again to load the preview status.";
+    }
+    return "The preview status could not be loaded. Try again.";
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "The preview status could not be loaded. Try again.";
+}
+
+function describePreviewStartError(error: unknown): string {
+  if (error instanceof BuildApiError) {
+    if (error.status === 401) return "Sign in again to start a preview.";
+    if (error.status === 404) {
+      return "This project could not be found. Refresh the page and try again.";
+    }
+    if (error.status === 409) {
+      return (
+        error.message || "Preview is available after a successful build."
+      );
+    }
+    if (error.status === 503) {
+      return "Docker is not running on the backend host.";
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "The preview could not be started. Try again.";
+}
+
+function describePreviewStopError(error: unknown): string {
+  if (error instanceof BuildApiError) {
+    if (error.status === 401) return "Sign in again to stop the preview.";
+    if (error.status === 404) {
+      return "This project could not be found. Refresh the page and try again.";
+    }
+    if (error.status === 503) {
+      return "Docker is not running on the backend host.";
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "The preview could not be stopped. Try again.";
+}
+
 function describePollError(error: unknown): string {
   if (error instanceof BuildApiError && error.status === 401) {
     return "Sign in again to keep watching the build status.";
@@ -70,10 +120,20 @@ export function BuildProvider({ children }: { children: ReactNode }) {
   const [isStarting, setIsStarting] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
 
+  const [preview, setPreview] = useState<ProjectPreview | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
+  const [isStartingPreview, setIsStartingPreview] = useState(false);
+  const [isStoppingPreview, setIsStoppingPreview] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
   const projectIdRef = useRef<string | null>(projectId);
   const loadTokenRef = useRef(0);
   const startTokenRef = useRef(0);
   const startingRef = useRef(false);
+  const previewLoadTokenRef = useRef(0);
+  const previewActionTokenRef = useRef(0);
+  const startingPreviewRef = useRef(false);
+  const stoppingPreviewRef = useRef(false);
   const pollInFlightRef = useRef(false);
   const refreshedBuildIdRef = useRef<string | null>(null);
 
@@ -112,6 +172,45 @@ export function BuildProvider({ children }: { children: ReactNode }) {
       } finally {
         if (loadTokenRef.current === token) {
           setIsLoadingBuild(false);
+        }
+      }
+    })();
+  }, [projectId]);
+
+  // Preview state is loaded once per project; it changes only via the
+  // start/stop actions below (no polling).
+  useEffect(() => {
+    const token = previewLoadTokenRef.current + 1;
+    previewLoadTokenRef.current = token;
+
+    previewActionTokenRef.current += 1;
+    startingPreviewRef.current = false;
+    stoppingPreviewRef.current = false;
+    setIsStartingPreview(false);
+    setIsStoppingPreview(false);
+    setPreview(null);
+    setPreviewError(null);
+
+    if (!projectId) {
+      setIsLoadingPreview(false);
+      return;
+    }
+
+    setIsLoadingPreview(true);
+
+    void (async () => {
+      try {
+        const data = await getPreview(projectId);
+        if (previewLoadTokenRef.current !== token) return;
+        if (projectIdRef.current !== projectId) return;
+        setPreview(data);
+      } catch (err) {
+        if (previewLoadTokenRef.current !== token) return;
+        if (projectIdRef.current !== projectId) return;
+        setPreviewError(describePreviewLoadError(err));
+      } finally {
+        if (previewLoadTokenRef.current === token) {
+          setIsLoadingPreview(false);
         }
       }
     })();
@@ -195,6 +294,64 @@ export function BuildProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const startPreview = useCallback(async () => {
+    const pid = projectIdRef.current;
+    if (!pid || startingPreviewRef.current || stoppingPreviewRef.current) {
+      return;
+    }
+
+    startingPreviewRef.current = true;
+    const token = previewActionTokenRef.current + 1;
+    previewActionTokenRef.current = token;
+    setIsStartingPreview(true);
+    setPreviewError(null);
+
+    try {
+      const data = await startPreviewRequest(pid);
+      if (previewActionTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      setPreview(data);
+    } catch (err) {
+      if (previewActionTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      setPreviewError(describePreviewStartError(err));
+    } finally {
+      if (previewActionTokenRef.current === token) {
+        startingPreviewRef.current = false;
+        setIsStartingPreview(false);
+      }
+    }
+  }, []);
+
+  const stopPreview = useCallback(async () => {
+    const pid = projectIdRef.current;
+    if (!pid || startingPreviewRef.current || stoppingPreviewRef.current) {
+      return;
+    }
+
+    stoppingPreviewRef.current = true;
+    const token = previewActionTokenRef.current + 1;
+    previewActionTokenRef.current = token;
+    setIsStoppingPreview(true);
+    setPreviewError(null);
+
+    try {
+      const data = await stopPreviewRequest(pid);
+      if (previewActionTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      setPreview(data);
+    } catch (err) {
+      if (previewActionTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      setPreviewError(describePreviewStopError(err));
+    } finally {
+      if (previewActionTokenRef.current === token) {
+        stoppingPreviewRef.current = false;
+        setIsStoppingPreview(false);
+      }
+    }
+  }, []);
+
   const canStart = Boolean(
     project && project.status === "approved" && !isActiveBuild(build) && !isStarting,
   );
@@ -206,6 +363,13 @@ export function BuildProvider({ children }: { children: ReactNode }) {
       !isStarting,
   );
 
+  const canPreview = Boolean(
+    project &&
+      build?.status === "succeeded" &&
+      !isStartingPreview &&
+      !isStoppingPreview,
+  );
+
   const value = useMemo<BuildContextValue>(
     () => ({
       build,
@@ -215,8 +379,32 @@ export function BuildProvider({ children }: { children: ReactNode }) {
       canStart,
       canRetry,
       startBuild,
+      preview,
+      isLoadingPreview,
+      isStartingPreview,
+      isStoppingPreview,
+      previewError,
+      canPreview,
+      startPreview,
+      stopPreview,
     }),
-    [build, isLoadingBuild, isStarting, buildError, canStart, canRetry, startBuild],
+    [
+      build,
+      isLoadingBuild,
+      isStarting,
+      buildError,
+      canStart,
+      canRetry,
+      startBuild,
+      preview,
+      isLoadingPreview,
+      isStartingPreview,
+      isStoppingPreview,
+      previewError,
+      canPreview,
+      startPreview,
+      stopPreview,
+    ],
   );
 
   return (

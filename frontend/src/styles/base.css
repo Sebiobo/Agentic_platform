@@ -14,19 +14,26 @@ body {
 h1,
 h2,
 h3 {
+  font-family: var(--font-display);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   letter-spacing: -0.02em;
 }
 
 :focus-visible {
-  outline: 2px solid var(--text-muted);
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
+input,
+textarea,
+select {
+  caret-color: var(--accent);
+}
+
 ::selection {
-  color: var(--text);
-  background: var(--border-strong);
+  color: var(--accent-contrast);
+  background: var(--accent);
 }
 
 * {
@@ -45,8 +52,34 @@ h3 {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Shared keyframes, referenced from CSS Modules via --keyframes-* tokens. */
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

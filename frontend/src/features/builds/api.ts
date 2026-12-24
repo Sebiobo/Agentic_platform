@@ -60,3 +60,41 @@ export async function getLatestBuild(
   await throwIfError(res);
   return res.json();
 }
+
+export type PreviewRunState = "running" | "stopped";
+
+export type ProjectPreview = {
+  project_id: string;
+  state: PreviewRunState;
+  url: string | null;
+  container_name: string;
+  image_tag: string | null;
+};
+
+export async function startPreview(
+  projectId: string,
+): Promise<ProjectPreview> {
+  const res = await apiFetch(`/api/projects/${projectId}/preview/start`, {
+    method: "POST",
+  });
+  await throwIfError(res);
+  return res.json();
+}
+
+export async function getPreview(
+  projectId: string,
+): Promise<ProjectPreview> {
+  const res = await apiFetch(`/api/projects/${projectId}/preview`);
+  await throwIfError(res);
+  return res.json();
+}
+
+export async function stopPreview(
+  projectId: string,
+): Promise<ProjectPreview> {
+  const res = await apiFetch(`/api/projects/${projectId}/preview/stop`, {
+    method: "POST",
+  });
+  await throwIfError(res);
+  return res.json();
+}

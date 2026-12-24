@@ -21,7 +21,7 @@ description: Repository-specific guidance for implementing or reviewing FastAPI 
 
 ## Secrets and dependencies
 
-- Never inspect or expose `backend/.env`; use variable names and `.env.example` only.
+- Never inspect or expose `backend/.env`; refer only to the variable names documented in `AGENTS.md`.
 - Do not add dependencies without the user's approval.
 - Do not put provider keys, tokens, or other secrets in source code or API responses.
 

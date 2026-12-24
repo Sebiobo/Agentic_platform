@@ -8,20 +8,29 @@
 .container {
   width: 100%;
   max-width: var(--auth-width);
-  animation: appear var(--duration-slow) var(--ease) both;
+  padding: var(--space-6) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .logo {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   width: fit-content;
-  margin: 0 auto var(--space-7);
+  margin: 0 auto var(--space-6);
+  font-family: var(--font-display);
   font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.03em;
 }
 
 .logo span {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 .header {
@@ -31,7 +40,9 @@
 
 .header h1 {
   margin-bottom: var(--space-2);
+  font-family: var(--font-display);
   font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-display);
 }
 
 .header p {
@@ -47,23 +58,13 @@
 }
 
 .footer a {
-  color: var(--text);
+  color: var(--accent);
   font-weight: var(--weight-medium);
-  transition: opacity var(--duration-fast) var(--ease);
+  text-underline-offset: 3px;
+  transition: color var(--duration-fast) var(--ease);
 }
 
 .footer a:hover {
-  opacity: 0.7;
-}
-
-@keyframes appear {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  color: var(--accent-hover);
+  text-decoration: underline;
 }

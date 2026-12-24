@@ -17,10 +17,10 @@
 
 .input {
   width: 100%;
-  height: 46px;
+  height: var(--control-height);
   padding: 0 var(--space-4);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   transition:
     border-color var(--duration-fast) var(--ease),
@@ -38,12 +38,12 @@
 .input:focus,
 .input:focus-visible {
   outline: none;
-  border-color: var(--text-muted);
+  border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--ring);
 }
 
 .input:-webkit-autofill {
   -webkit-text-fill-color: var(--text);
   caret-color: var(--text);
-  box-shadow: 0 0 0 1000px var(--surface) inset;
+  box-shadow: 0 0 0 1000px var(--surface-raised) inset;
 }

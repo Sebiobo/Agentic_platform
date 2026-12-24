@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import type { Build } from "./api";
+import type { Build, ProjectPreview } from "./api";
 
 export type BuildContextValue = {
   build: Build | null;
@@ -9,6 +9,14 @@ export type BuildContextValue = {
   canStart: boolean;
   canRetry: boolean;
   startBuild: () => Promise<void>;
+  preview: ProjectPreview | null;
+  isLoadingPreview: boolean;
+  isStartingPreview: boolean;
+  isStoppingPreview: boolean;
+  previewError: string | null;
+  canPreview: boolean;
+  startPreview: () => Promise<void>;
+  stopPreview: () => Promise<void>;
 };
 
 export const BuildContext = createContext<BuildContextValue | undefined>(

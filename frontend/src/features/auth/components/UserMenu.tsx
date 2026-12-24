@@ -1,12 +1,13 @@
 import Button from "../../../components/ui/Button";
 import ButtonLink from "../../../components/ui/ButtonLink";
 import { useAuth } from "../useAuth";
+import AuthLoading from "./AuthLoading";
 import styles from "./UserMenu.module.css";
 
 export default function UserMenu() {
   const { user, loading, logout } = useAuth();
 
-  if (loading) return null;
+  if (loading) return <AuthLoading compact />;
 
   if (!user) {
     return (
