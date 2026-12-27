@@ -69,11 +69,11 @@ export function ChatProvider({ children }: ChatProviderProps) {
   const sendMessage = useCallback(
     async (content: string) => {
       const trimmed = content.trim();
-      if (!trimmed || isSending) return;
+      if (!trimmed || isSending) return false;
 
       if (!user) {
         navigate("/signin");
-        return;
+        return false;
       }
 
       const tempId = crypto.randomUUID();
@@ -108,9 +108,11 @@ export function ChatProvider({ children }: ChatProviderProps) {
         setMessages((prev) =>
           prev.map((msg) => (msg.id === tempId ? savedMessage : msg))
         );
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to send message.");
         setMessages((prev) => prev.filter((msg) => msg.id !== tempId));
+        return false;
       } finally {
         setIsSending(false);
       }

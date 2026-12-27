@@ -9,7 +9,20 @@ const SUGGESTIONS = [
   "Team task list",
 ];
 
-export default function PromptBox() {
+type PromptBoxProps = {
+  // Page-level send routing (e.g. chat message vs. app edit). Falls back
+  // to the plain chat send when omitted.
+  onSend?: (content: string) => Promise<void>;
+  placeholder?: string;
+  // Blocks sending (textarea stays usable for drafting) while busy.
+  busy?: boolean;
+};
+
+export default function PromptBox({
+  onSend,
+  placeholder = "I want an app that...",
+  busy = false,
+}: PromptBoxProps = {}) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { sendMessage, isSending, activeConversationId } = useChat();
@@ -20,10 +33,10 @@ export default function PromptBox() {
   }
 
   async function handleSend() {
-    if (!value.trim() || isSending) return;
+    if (!value.trim() || isSending || busy) return;
     const textToSend = value;
     setValue("");
-    await sendMessage(textToSend);
+    await (onSend ?? sendMessage)(textToSend);
   }
 
   return (
@@ -48,7 +61,7 @@ export default function PromptBox() {
         <textarea
           ref={textareaRef}
           className={styles.textarea}
-          placeholder="I want an app that..."
+          placeholder={placeholder}
           aria-label="App description"
           rows={3}
           value={value}
@@ -66,7 +79,7 @@ export default function PromptBox() {
           <button
             type="button"
             className={styles.send}
-            disabled={!value.trim() || isSending}
+            disabled={!value.trim() || isSending || busy}
             onClick={handleSend}
           >
             <ArrowUpIcon />
@@ -76,7 +89,7 @@ export default function PromptBox() {
       </div>
 
       <p className={styles.srOnly} role="status">
-        {isSending ? "Sending message…" : ""}
+        {isSending ? "Sending message…" : busy ? "Applying your edit…" : ""}
       </p>
     </div>
   );

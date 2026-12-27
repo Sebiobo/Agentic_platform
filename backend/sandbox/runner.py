@@ -305,13 +305,24 @@ async def _ensure_image(
     return image_tag
 
 
+def _running_image_matches(info: dict | None, image_tag: str) -> bool:
+    if info is None or not info.get("State", {}).get("Running"):
+        return False
+    return (info.get("Config") or {}).get("Image") == image_tag
+
+
 async def start_preview(
     project_id: UUID, attempt: int, build_id: UUID | None = None
 ) -> PreviewState:
     container_name = _container_name(project_id)
-    existing = await get_preview_state(project_id, attempt)
-    if existing.state == "running":
-        return existing
+    image_tag = _image_tag(project_id, attempt)
+    # Idempotent only when the running container already serves this
+    # attempt; a stale (previous-attempt) container falls through and is
+    # replaced below, so an edited app actually goes live.
+    if _running_image_matches(
+        await _inspect_container(container_name), image_tag
+    ):
+        return await get_preview_state(project_id, attempt)
 
     workspace = _workspace_for(project_id, build_id)
     image_tag = await _ensure_image(project_id, attempt, workspace)
@@ -341,10 +352,10 @@ async def start_preview(
         ]
     )
     if not ok:
-        if "already in use" in output.lower():
-            raced = await get_preview_state(project_id, attempt)
-            if raced.state == "running":
-                return raced
+        if "already in use" in output.lower() and _running_image_matches(
+            await _inspect_container(container_name), image_tag
+        ):
+            return await get_preview_state(project_id, attempt)
         logs = await _container_logs_tail(container_name)
         detail = _truncate(output) or "Failed to start preview container"
         raise PreviewStartError(f"{detail}\n{logs}".strip() if logs else detail)

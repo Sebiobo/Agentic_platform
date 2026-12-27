@@ -25,6 +25,7 @@ from builder.llm import (
     MAX_GENERATED_FILES,
     BuilderLLMError,
     GeneratedFile,
+    edit_app_files,
     generate_app_files,
     repair_app_files,
 )
@@ -56,9 +57,11 @@ SCAFFOLD_FILES: dict[str, str] = {
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -70,9 +73,10 @@ SCAFFOLD_FILES: dict[str, str] = {
 """,
     "vite.config.ts": """import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
 });
 """,
     "tsconfig.json": """{
@@ -155,7 +159,8 @@ createRoot(document.getElementById("root")!).render(
   );
 }
 """,
-    "src/index.css": """:root {
+    "src/index.css": """@import "tailwindcss";
+:root {
   font-family: system-ui, sans-serif;
   color: #1a1a1a;
   background: #ffffff;
@@ -213,6 +218,16 @@ def _prepare_workspace(workspace: Path) -> None:
 
 def _discard_workspace(workspace: Path) -> None:
     shutil.rmtree(workspace, ignore_errors=True)
+
+
+def _remove_legacy_workspace(promoted: Path, parent_build_id: UUID) -> None:
+    """Drop the old build-id folder once a project-id folder supersedes it."""
+    root = _workspace_root()
+    legacy = (root / str(parent_build_id)).resolve()
+    if legacy.parent != root or legacy == promoted.resolve() or not legacy.is_dir():
+        return
+    shutil.rmtree(legacy, ignore_errors=True)
+    logger.info("removed legacy workspace %s", legacy)
 
 
 def _promote_workspace(workspace: Path, project_id: UUID, build_id: UUID) -> Path:
@@ -307,6 +322,92 @@ def _write_scaffold(workspace: Path) -> dict[str, str]:
     return dict(SCAFFOLD_FILES)
 
 
+def _read_current_files(
+    project_id: UUID, parent_build_id: UUID | None = None
+) -> dict[str, str]:
+    """Read the promoted good build's sources (index.html + src/** only).
+
+    Falls back to the parent build-id folder for workspaces promoted
+    before promotion switched to project-id folders (mirrors the
+    sandbox preview's workspace lookup).
+    """
+    root = _workspace_root()
+    candidates = [project_id] + (
+        [parent_build_id] if parent_build_id is not None else []
+    )
+    workspace: Path | None = None
+    for candidate in candidates:
+        resolved = (root / str(candidate)).resolve()
+        if resolved.parent != root:
+            return {}
+        if resolved.is_dir() and (resolved / "package.json").is_file():
+            workspace = resolved
+            break
+    if workspace is None:
+        return {}
+
+    candidates: list[Path] = []
+    index_html = workspace / "index.html"
+    if index_html.is_file():
+        candidates.append(index_html)
+    src = workspace / "src"
+    if src.is_dir():
+        candidates.extend(path for path in src.rglob("*") if path.is_file())
+
+    files: dict[str, str] = {}
+    for path in sorted(candidates):
+        resolved = path.resolve()
+        if workspace not in resolved.parents:
+            continue
+        relative = resolved.relative_to(workspace).as_posix()
+        if _validate_generated_path(relative) is None:
+            continue
+        try:
+            content = resolved.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if len(content.encode("utf-8")) > MAX_FILE_BYTES:
+            continue
+        files[relative] = content
+    return files
+
+
+def _seed_from_current(
+    workspace: Path, current: dict[str, str]
+) -> dict[str, str]:
+    """Scaffold (fixed config) overlaid with the current app's sources."""
+    written = _write_scaffold(workspace)
+    seeded = _write_generated_files(
+        workspace,
+        [GeneratedFile(path=path, content=content) for path, content in current.items()],
+    )
+    written.update(seeded)
+    return written
+
+
+TAILWIND_IMPORT = '@import "tailwindcss";'
+
+
+def _ensure_tailwind_import(workspace: Path) -> None:
+    """Guarantee src/index.css activates Tailwind utilities.
+
+    LLM-written and legacy index.css files may omit the import (an
+    incremental edit might not return index.css at all); the build
+    would still succeed but every utility class would silently no-op.
+    """
+    destination = _safe_destination(workspace, "src/index.css")
+    if destination is None:
+        return
+    if not destination.is_file():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(TAILWIND_IMPORT + "\n", encoding="utf-8")
+        return
+    content = destination.read_text(encoding="utf-8")
+    if content.lstrip().startswith(TAILWIND_IMPORT):
+        return
+    destination.write_text(TAILWIND_IMPORT + "\n" + content, encoding="utf-8")
+
+
 def _write_generated_files(
     workspace: Path, files: list[GeneratedFile]
 ) -> dict[str, str]:
@@ -336,6 +437,32 @@ def _write_generated_files(
     return written
 
 
+def _apply_deletions(workspace: Path, paths: list[str]) -> list[str]:
+    """Delete validated files an edit removes; return the paths deleted."""
+    deleted: list[str] = []
+    for raw_path in paths:
+        normalized = _validate_generated_path(raw_path)
+        if normalized is None:
+            logger.warning("skipping invalid delete path %r", raw_path)
+            continue
+        if normalized in {"index.html", "src/main.tsx"}:
+            # Deleting either breaks the app entry point; never honor it.
+            logger.warning("refusing to delete protected file %r", normalized)
+            continue
+        destination = _safe_destination(workspace, normalized)
+        if destination is None:
+            logger.warning("skipping delete path escaping workspace %r", normalized)
+            continue
+        try:
+            destination.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("failed to delete %r", normalized, exc_info=True)
+            continue
+        logger.info("deleted %s", normalized)
+        deleted.append(normalized)
+    return deleted
+
+
 # Sync subprocess in a thread: Windows' Selector loop rejects asyncio subprocess transports.
 def _run_command_sync(
     workspace: Path, args: list[str], timeout: int
@@ -348,8 +475,7 @@ def _run_command_sync(
         result = subprocess.run(
             command,
             cwd=workspace,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -394,7 +520,9 @@ async def _run_npm_build(workspace: Path) -> tuple[bool, str]:
     return await _run_command(workspace, [npm, "run", "build"])
 
 
-async def _claim_build(build_id: UUID) -> tuple[UUID, object] | None:
+async def _claim_build(
+    build_id: UUID,
+) -> tuple[UUID, object, str, str | None, UUID | None] | None:
     """Atomically-ish move a queued build to running and capture its plan."""
     async with async_session() as db:
         result = await db.scalars(
@@ -418,8 +546,11 @@ async def _claim_build(build_id: UUID) -> tuple[UUID, object] | None:
 
         project_id = build.project_id
         plan_snapshot = build.plan_snapshot
+        kind = build.kind
+        edit_instruction = build.edit_instruction
+        parent_build_id = build.parent_build_id
         await db.commit()
-        return project_id, plan_snapshot
+        return project_id, plan_snapshot, kind, edit_instruction, parent_build_id
 
 
 async def _set_phase(build_id: UUID, phase: str) -> None:
@@ -441,7 +572,6 @@ async def _finish(
     error_code: str | None,
     error_message: str | None,
 ) -> None:
-    project_status = "preview_ready" if status == "succeeded" else "failed"
     try:
         async with async_session() as db:
             build = await db.get(Build, build_id)
@@ -453,6 +583,19 @@ async def _finish(
             build.error_message = (
                 error_message[:MAX_ERROR_MESSAGE_CHARS] if error_message else None
             )
+            # A failed edit must not strand the project in "failed" (that
+            # invites a full regeneration): restore preview_ready so the
+            # last good build stays previewable and re-editable.
+            project_status = "preview_ready" if status == "succeeded" else "failed"
+            if status == "failed" and build.kind == "edit":
+                good = await db.scalar(
+                    select(Build.id).where(
+                        Build.project_id == build.project_id,
+                        Build.status == "succeeded",
+                    )
+                )
+                if good is not None:
+                    project_status = "preview_ready"
             project = await db.get(Project, build.project_id)
             if project is not None:
                 project.status = project_status
@@ -479,7 +622,7 @@ async def run_build(build_id: UUID) -> None:
         logger.info("build %s is not queued; nothing to run", build_id)
         return
 
-    project_id, plan_snapshot = claimed
+    project_id, plan_snapshot, kind, edit_instruction, parent_build_id = claimed
     workspace = _workspace_for(build_id)
     try:
         if not settings.GROQ_API_KEY and not settings.GEMINI_API_KEY:
@@ -497,22 +640,48 @@ async def run_build(build_id: UUID) -> None:
 
         logger.info("building project %s (build %s) in %s", project_id, build_id, workspace)
         _prepare_workspace(workspace)
-        written = _write_scaffold(workspace)
 
-        generated = await generate_app_files(plan)
-        new_files = _write_generated_files(workspace, generated)
-        if not new_files:
-            raise BuildFailure(
-                "invalid_generated_files", "LLM returned no valid files"
-            )
-        written.update(new_files)
+        if kind == "edit":
+            if not edit_instruction:
+                raise BuildFailure(
+                    "missing_edit_instruction", "Edit build has no instruction"
+                )
+            current = _read_current_files(project_id, parent_build_id)
+            if not current:
+                raise BuildFailure(
+                    "no_current_app", "No current generated app to edit"
+                )
+            written = _seed_from_current(workspace, current)
+            edited = await edit_app_files(plan, current, edit_instruction)
+            deleted = _apply_deletions(workspace, edited.delete)
+            for path in deleted:
+                written.pop(path, None)
+            new_files = _write_generated_files(workspace, edited.files)
+            if not new_files and not deleted:
+                raise BuildFailure(
+                    "edit_returned_no_files", "LLM returned no valid edit files"
+                )
+            written.update(new_files)
+        else:
+            written = _write_scaffold(workspace)
+
+            generated = await generate_app_files(plan)
+            new_files = _write_generated_files(workspace, generated)
+            if not new_files:
+                raise BuildFailure(
+                    "invalid_generated_files", "LLM returned no valid files"
+                )
+            written.update(new_files)
 
         max_rounds = max(settings.BUILD_MAX_REPAIR_ROUNDS, 0)
         for attempt in range(max_rounds + 1):
             await _set_phase(build_id, "building")
+            _ensure_tailwind_import(workspace)
             succeeded, output = await _run_npm_build(workspace)
             if succeeded:
-                _promote_workspace(workspace, project_id, build_id)
+                promoted = _promote_workspace(workspace, project_id, build_id)
+                if kind == "edit" and parent_build_id is not None:
+                    _remove_legacy_workspace(promoted, parent_build_id)
                 await _finish(
                     build_id, status="succeeded", error_code=None, error_message=None
                 )

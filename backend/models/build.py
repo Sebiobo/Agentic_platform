@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 class Build(Base):
     """A single build attempt for a project.
 
+    Kind is "build" (from the plan) or "edit" (chat instruction applied
+    to the previous good build, see parent_build_id).
     Status lifecycle: queued -> running -> succeeded | failed.
     Phase is optional progress reporting: generating / building / reviewing.
     """
@@ -43,6 +45,13 @@ class Build(Base):
         nullable=False,
     )
     attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="build", server_default="build"
+    )
+    edit_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
+    parent_build_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("builds.id", ondelete="SET NULL"), nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(20),
         default="queued",

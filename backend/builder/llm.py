@@ -44,10 +44,16 @@ SYSTEM_INSTRUCTION = (
     "Every file content must be the complete file, not a diff or snippet. "
     "Paths must be relative and may only be under src/ or exactly "
     "index.html. src/main.tsx must default-import App from ./App and import "
-    "./index.css if you provide it. Use only react and react-dom as "
-    "dependencies; never import packages that are not installed. The "
-    "project compiles with strict TypeScript (noUnusedLocals), so leave no "
-    "unused imports or variables."
+    "./index.css if you provide it. Use only react and react-dom as runtime "
+    "dependencies; never import packages that are not installed. Tailwind "
+    "CSS v4 is installed build-time only through the Vite plugin: Tailwind "
+    "utility classes in JSX are expected and available, and src/index.css "
+    "must begin with @import \"tailwindcss\"; (custom CSS may follow it). "
+    "The delete array lists existing files removed by this request (empty "
+    "unless an edit removes files); never list a file also in files, and "
+    "never delete index.html or src/main.tsx. The project compiles with "
+    "strict TypeScript (noUnusedLocals), so leave no unused imports or "
+    "variables."
 )
 
 RESPONSE_SCHEMA: dict[str, Any] = {
@@ -71,7 +77,16 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                 },
                 "required": ["path", "content"],
             },
-        }
+        },
+        "delete": {
+            "type": "ARRAY",
+            "description": (
+                "Paths of existing files this edit removes; empty when "
+                "nothing is deleted."
+            ),
+            "maxItems": MAX_GENERATED_FILES,
+            "items": {"type": "STRING"},
+        },
     },
     "required": ["files"],
 }
@@ -93,9 +108,13 @@ GROQ_RESPONSE_SCHEMA: dict[str, Any] = {
                 "required": ["path", "content"],
                 "additionalProperties": False,
             },
-        }
+        },
+        "delete": {
+            "type": "array",
+            "items": {"type": "string"},
+        },
     },
-    "required": ["files"],
+    "required": ["files", "delete"],
     "additionalProperties": False,
 }
 
@@ -107,6 +126,9 @@ class GeneratedFile(BaseModel):
 
 class GeneratedFiles(BaseModel):
     files: list[GeneratedFile] = Field(
+        default_factory=list, max_length=MAX_GENERATED_FILES
+    )
+    delete: list[str] = Field(
         default_factory=list, max_length=MAX_GENERATED_FILES
     )
 
@@ -262,7 +284,7 @@ def _strip_code_fences(text: str) -> str:
     return cleaned.strip()
 
 
-async def _request_files_gemini(user_text: str) -> list[GeneratedFile]:
+async def _request_files_gemini(user_text: str) -> GeneratedFiles:
     api_key = settings.GEMINI_API_KEY
     if not api_key:
         raise BuilderLLMNotConfigured("GEMINI_API_KEY is not configured")
@@ -335,7 +357,7 @@ async def _request_files_gemini(user_text: str) -> list[GeneratedFile]:
             )
 
         try:
-            return GeneratedFiles.model_validate_json(_strip_code_fences(text)).files
+            return GeneratedFiles.model_validate_json(_strip_code_fences(text))
         except ValidationError as exc:
             raise BuilderLLMInvalidOutput(
                 "The builder produced invalid file output"
@@ -348,7 +370,7 @@ async def _request_files_gemini(user_text: str) -> list[GeneratedFile]:
     raise BuilderLLMUnavailable("The builder provider request failed")
 
 
-async def _request_files_groq(user_text: str) -> list[GeneratedFile]:
+async def _request_files_groq(user_text: str) -> GeneratedFiles:
     api_key = settings.GROQ_API_KEY
     if not api_key:
         raise BuilderLLMNotConfigured("GROQ_API_KEY is not configured")
@@ -361,7 +383,8 @@ async def _request_files_groq(user_text: str) -> list[GeneratedFile]:
                 "content": (
                     SYSTEM_INSTRUCTION
                     + " Reply with exactly one JSON object of shape "
-                    '{"files":[{"path":"src/...","content":"..."}]}'
+                    '{"files":[{"path":"src/...","content":"..."}],'
+                    '"delete":[]}'
                     " and no prose or markdown."
                 ),
             },
@@ -443,7 +466,7 @@ async def _request_files_groq(user_text: str) -> list[GeneratedFile]:
             )
 
         try:
-            return GeneratedFiles.model_validate_json(_strip_code_fences(text)).files
+            return GeneratedFiles.model_validate_json(_strip_code_fences(text))
         except ValidationError as exc:
             raise BuilderLLMInvalidOutput(
                 "The builder produced invalid file output"
@@ -456,7 +479,7 @@ async def _request_files_groq(user_text: str) -> list[GeneratedFile]:
     raise BuilderLLMUnavailable("The builder provider request failed")
 
 
-async def _request_files(user_text: str) -> list[GeneratedFile]:
+async def _request_files(user_text: str) -> GeneratedFiles:
     # Groq primary when configured (Gemini free quota is tiny); Gemini fallback retained.
     if not settings.GROQ_API_KEY:
         return await _request_files_gemini(user_text)
@@ -489,18 +512,17 @@ async def generate_app_files(plan: ProjectPlan) -> list[GeneratedFile]:
         "many files.\n\nPlan:\n"
         f"{plan.model_dump_json(indent=2)}"
     )
-    return await _request_files(user_text)
+    return (await _request_files(user_text)).files
 
 
-async def repair_app_files(
-    plan: ProjectPlan,
-    current_files: dict[str, str],
-    error_output: str,
-) -> list[GeneratedFile]:
-    """Ask the provider for full-file replacements that fix a failed build."""
+def _format_current_files(
+    current_files: dict[str, str], priority_paths: list[str]
+) -> str:
+    """Render current files for a prompt, priority paths first, capped."""
+    priority = [path for path in priority_paths if path in current_files]
     ordered_paths = [
-        *sorted(path for path in current_files if path in error_output),
-        *sorted(path for path in current_files if path not in error_output),
+        *priority,
+        *sorted(path for path in current_files if path not in priority),
     ]
     files_text = ""
     omitted_count = 0
@@ -519,6 +541,19 @@ async def repair_app_files(
     if omitted_count:
         note = f"[{omitted_count} additional file(s) omitted for brevity]"
         files_text = f"{files_text}\n\n{note}" if files_text else note
+    return files_text
+
+
+async def repair_app_files(
+    plan: ProjectPlan,
+    current_files: dict[str, str],
+    error_output: str,
+) -> list[GeneratedFile]:
+    """Ask the provider for full-file replacements that fix a failed build."""
+    files_text = _format_current_files(
+        current_files,
+        sorted(path for path in current_files if path in error_output),
+    )
     user_text = (
         "The generated application failed to build. Fix it and return "
         "complete replacement contents ONLY for the files that change "
@@ -526,6 +561,34 @@ async def repair_app_files(
         "files.\n\nPlan:\n"
         f"{plan.model_dump_json(indent=2)}\n\n"
         f"Build output (tail):\n{error_output[-MAX_ERROR_CHARS:]}\n\n"
+        f"Current files:\n{files_text}"
+    )
+    return (await _request_files(user_text)).files
+
+
+_EDIT_PRIORITY_PATHS = ["src/App.tsx", "src/index.css", "index.html", "src/main.tsx"]
+
+
+async def edit_app_files(
+    plan: ProjectPlan,
+    current_files: dict[str, str],
+    instruction: str,
+) -> GeneratedFiles:
+    """Ask the provider for full-file replacements applying ``instruction``."""
+    files_text = _format_current_files(current_files, _EDIT_PRIORITY_PATHS)
+    user_text = (
+        "Apply the user's edit instruction to the existing application. "
+        "Return in `files` the complete contents ONLY of new/changed "
+        "files (never unchanged files; you may add new files under src/). "
+        "Return in `delete` the paths of existing files this edit removes "
+        "(do not also return them in `files`); use [] when nothing is "
+        "deleted. Preserve the existing app's structure, imports "
+        "and behavior except where the instruction requires a change; "
+        "the instruction overrides the plan where they conflict. You "
+        "cannot install new dependencies — use only react and react-dom "
+        "at runtime (Tailwind CSS v4 utility classes are available).\n\n"
+        f"Edit instruction:\n{instruction}\n\n"
+        f"Plan:\n{plan.model_dump_json(indent=2)}\n\n"
         f"Current files:\n{files_text}"
     )
     return await _request_files(user_text)

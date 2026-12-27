@@ -10,7 +10,9 @@ import { usePlanner } from "../planner/usePlanner";
 import {
   BuildApiError,
   createBuild,
+  createEdit,
   getLatestBuild,
+  getLatestGoodBuild,
   getPreview,
   startPreview as startPreviewRequest,
   stopPreview as stopPreviewRequest,
@@ -45,6 +47,25 @@ function describeStartError(error: unknown): string {
   }
   if (error instanceof Error && error.message) return error.message;
   return "The build could not be started. Try again.";
+}
+
+function describeEditError(error: unknown): string {
+  if (error instanceof BuildApiError) {
+    if (error.status === 401) return "Sign in again to apply the edit.";
+    if (error.status === 404) {
+      return "This project could not be found. Refresh the page and try again.";
+    }
+    if (error.status === 409) {
+      const message = error.message.toLowerCase();
+      if (message.includes("active build")) {
+        return "An edit or build is already in progress for this project.";
+      }
+      return "This project cannot be edited right now.";
+    }
+    return error.message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return "The edit could not be started. Try again.";
 }
 
 function describeLoadError(error: unknown): string {
@@ -116,8 +137,13 @@ export function BuildProvider({ children }: { children: ReactNode }) {
   const projectId = project?.id ?? null;
 
   const [build, setBuild] = useState<Build | null>(null);
+  const [lastGoodBuild, setLastGoodBuild] = useState<Build | null>(null);
   const [isLoadingBuild, setIsLoadingBuild] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
+  const [isStartingEdit, setIsStartingEdit] = useState(false);
+  const [editingBuildId, setEditingBuildId] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editInstruction, setEditInstruction] = useState<string | null>(null);
   const [buildError, setBuildError] = useState<string | null>(null);
 
   const [preview, setPreview] = useState<ProjectPreview | null>(null);
@@ -136,10 +162,19 @@ export function BuildProvider({ children }: { children: ReactNode }) {
   const stoppingPreviewRef = useRef(false);
   const pollInFlightRef = useRef(false);
   const refreshedBuildIdRef = useRef<string | null>(null);
+  const editTokenRef = useRef(0);
+  const startingEditRef = useRef(false);
+  const editingBuildIdRef = useRef<string | null>(null);
+  const previewWasRunningRef = useRef(false);
+  const previewRef = useRef<ProjectPreview | null>(null);
 
   useEffect(() => {
     projectIdRef.current = projectId;
   }, [projectId]);
+
+  useEffect(() => {
+    previewRef.current = preview;
+  }, [preview]);
 
   useEffect(() => {
     const token = loadTokenRef.current + 1;
@@ -149,8 +184,17 @@ export function BuildProvider({ children }: { children: ReactNode }) {
     startingRef.current = false;
     setIsStarting(false);
     setBuild(null);
+    setLastGoodBuild(null);
     setBuildError(null);
     refreshedBuildIdRef.current = null;
+    editTokenRef.current += 1;
+    startingEditRef.current = false;
+    editingBuildIdRef.current = null;
+    previewWasRunningRef.current = false;
+    setIsStartingEdit(false);
+    setEditingBuildId(null);
+    setEditError(null);
+    setEditInstruction(null);
 
     if (!projectId) {
       setIsLoadingBuild(false);
@@ -165,6 +209,9 @@ export function BuildProvider({ children }: { children: ReactNode }) {
         if (loadTokenRef.current !== token) return;
         if (projectIdRef.current !== projectId) return;
         setBuild(data);
+        if (data?.status === "succeeded") {
+          setLastGoodBuild(data);
+        }
       } catch (err) {
         if (loadTokenRef.current !== token) return;
         if (projectIdRef.current !== projectId) return;
@@ -173,6 +220,19 @@ export function BuildProvider({ children }: { children: ReactNode }) {
         if (loadTokenRef.current === token) {
           setIsLoadingBuild(false);
         }
+      }
+    })();
+
+    // The last good build survives a failed edit, so it is loaded
+    // separately from the latest build; failure here is non-fatal.
+    void (async () => {
+      try {
+        const good = await getLatestGoodBuild(projectId);
+        if (loadTokenRef.current !== token) return;
+        if (projectIdRef.current !== projectId) return;
+        if (good) setLastGoodBuild(good);
+      } catch {
+        // Keep whatever the latest-build load found.
       }
     })();
   }, [projectId]);
@@ -240,6 +300,45 @@ export function BuildProvider({ children }: { children: ReactNode }) {
         setBuild(data);
         setBuildError(null);
 
+        if (data.status === "succeeded") {
+          setLastGoodBuild(data);
+        }
+
+        const isEditingBuild = editingBuildIdRef.current === data.id;
+        if (
+          isEditingBuild &&
+          (data.status === "succeeded" || data.status === "failed")
+        ) {
+          editingBuildIdRef.current = null;
+          setEditingBuildId(null);
+          const wasRunning = previewWasRunningRef.current;
+          previewWasRunningRef.current = false;
+          if (data.status === "succeeded" && wasRunning) {
+            // Backend restarts the container onto the new attempt when
+            // start is called with a stale image; no stop step needed.
+            const previewToken = previewActionTokenRef.current + 1;
+            previewActionTokenRef.current = previewToken;
+            setIsStartingPreview(true);
+            setPreviewError(null);
+            void (async () => {
+              try {
+                const started = await startPreviewRequest(projectId);
+                if (previewActionTokenRef.current !== previewToken) return;
+                if (projectIdRef.current !== projectId) return;
+                setPreview(started);
+              } catch (err) {
+                if (previewActionTokenRef.current !== previewToken) return;
+                if (projectIdRef.current !== projectId) return;
+                setPreviewError(describePreviewStartError(err));
+              } finally {
+                if (previewActionTokenRef.current === previewToken) {
+                  setIsStartingPreview(false);
+                }
+              }
+            })();
+          }
+        }
+
         if (
           (data.status === "succeeded" || data.status === "failed") &&
           refreshedBuildIdRef.current !== data.id
@@ -290,6 +389,41 @@ export function BuildProvider({ children }: { children: ReactNode }) {
       if (startTokenRef.current === token) {
         startingRef.current = false;
         setIsStarting(false);
+      }
+    }
+  }, []);
+
+  const startEdit = useCallback(async (instruction: string) => {
+    const pid = projectIdRef.current;
+    const trimmed = instruction.trim();
+    if (!pid || !trimmed || startingEditRef.current) return;
+
+    startingEditRef.current = true;
+    const token = editTokenRef.current + 1;
+    editTokenRef.current = token;
+    setIsStartingEdit(true);
+    setEditError(null);
+    setEditInstruction(trimmed);
+    // Snapshot only; the terminal poll outcome decides the restart.
+    previewWasRunningRef.current = previewRef.current?.state === "running";
+
+    try {
+      const data = await createEdit(pid, trimmed);
+      if (editTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      refreshedBuildIdRef.current = null;
+      editingBuildIdRef.current = data.id;
+      setEditingBuildId(data.id);
+      setBuild(data);
+    } catch (err) {
+      if (editTokenRef.current !== token) return;
+      if (projectIdRef.current !== pid) return;
+      previewWasRunningRef.current = false;
+      setEditError(describeEditError(err));
+    } finally {
+      if (editTokenRef.current === token) {
+        startingEditRef.current = false;
+        setIsStartingEdit(false);
       }
     }
   }, []);
@@ -365,20 +499,39 @@ export function BuildProvider({ children }: { children: ReactNode }) {
 
   const canPreview = Boolean(
     project &&
-      build?.status === "succeeded" &&
+      lastGoodBuild &&
+      !isActiveBuild(build) &&
       !isStartingPreview &&
       !isStoppingPreview,
+  );
+
+  const isEditing = Boolean(
+    isStartingEdit ||
+      (editingBuildId !== null &&
+        build?.id === editingBuildId &&
+        isActiveBuild(build)),
+  );
+
+  const canEdit = Boolean(
+    lastGoodBuild && !isActiveBuild(build) && !isStarting && !isStartingEdit,
   );
 
   const value = useMemo<BuildContextValue>(
     () => ({
       build,
+      lastGoodBuild,
       isLoadingBuild,
       isStarting,
+      isStartingEdit,
+      isEditing,
+      canEdit,
+      editError,
+      editInstruction,
       buildError,
       canStart,
       canRetry,
       startBuild,
+      startEdit,
       preview,
       isLoadingPreview,
       isStartingPreview,
@@ -390,12 +543,19 @@ export function BuildProvider({ children }: { children: ReactNode }) {
     }),
     [
       build,
+      lastGoodBuild,
       isLoadingBuild,
       isStarting,
+      isStartingEdit,
+      isEditing,
+      canEdit,
+      editError,
+      editInstruction,
       buildError,
       canStart,
       canRetry,
       startBuild,
+      startEdit,
       preview,
       isLoadingPreview,
       isStartingPreview,

@@ -27,7 +27,8 @@ export interface ChatContextType {
   fetchConversations: () => Promise<void>;
   selectConversation: (conversationId: string) => Promise<void>;
   startNewChat: () => void;
-  sendMessage: (content: string) => Promise<void>;
+  // Resolves true when the message was persisted, false otherwise.
+  sendMessage: (content: string) => Promise<boolean>;
 }
 
 export const ChatContext = createContext<ChatContextType | undefined>(undefined);

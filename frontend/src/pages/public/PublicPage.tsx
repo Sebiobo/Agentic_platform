@@ -69,12 +69,26 @@ export default function PublicPage() {
     activeConversationId,
     selectConversation,
     startNewChat,
+    sendMessage,
     messages,
     isLoadingMessages,
     error,
   } = useChat();
   const { project } = usePlanner();
-  const { build } = useBuild();
+  const { build, lastGoodBuild, canEdit, isEditing, startEdit } = useBuild();
+
+  // Once a good build exists, chat messages are edit instructions: persist
+  // the message first, then queue the edit build from it.
+  async function handleSendMessage(content: string) {
+    if (canEdit) {
+      const persisted = await sendMessage(content);
+      if (persisted) {
+        await startEdit(content);
+      }
+      return;
+    }
+    await sendMessage(content);
+  }
   const [previewOpen, setPreviewOpen] = useState(false);
   const buildStatusRef = useRef<string | null>(null);
 
@@ -107,7 +121,7 @@ export default function PublicPage() {
   // panel renders only after a successful build.
   const showPlanAction = Boolean(project);
   const showBuildAction = Boolean(project);
-  const showPreviewAction = build?.status === "succeeded";
+  const showPreviewAction = Boolean(lastGoodBuild);
   const showActionRow =
     hasActiveConversation &&
     (showPlanAction || showBuildAction || showPreviewAction);
@@ -346,6 +360,19 @@ export default function PublicPage() {
                     </div>
                   )}
 
+                  {isEditing && (
+                    <div
+                      className={`${styles.message} ${styles.messageAssistant}`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <strong className={styles.messageRole}>Assistant</strong>
+                      <p className={styles.messageContent}>
+                        Applying your edit…
+                      </p>
+                    </div>
+                  )}
+
                   {error && (
                     <p className={styles.error} role="alert">
                       {error}
@@ -407,7 +434,17 @@ export default function PublicPage() {
 
                 <div className={styles.promptPinned}>
                   <div className={styles.promptInner}>
-                    <PromptBox />
+                    <PromptBox
+                      onSend={handleSendMessage}
+                      busy={isEditing}
+                      placeholder={
+                        isEditing
+                          ? "Applying your edit…"
+                          : canEdit
+                            ? "Describe an edit, e.g. make the header blue…"
+                            : undefined
+                      }
+                    />
                   </div>
                 </div>
               </section>

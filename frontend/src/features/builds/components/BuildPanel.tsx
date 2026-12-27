@@ -24,16 +24,22 @@ export default function BuildPanel() {
     build,
     isLoadingBuild,
     isStarting,
+    isStartingEdit,
+    canEdit,
+    editError,
+    editInstruction,
     buildError,
     canStart,
     canRetry,
     startBuild,
+    startEdit,
   } = useBuild();
 
   if (!project) return null;
 
   const isActive =
     build?.status === "queued" || build?.status === "running";
+  const isFailedEdit = build?.kind === "edit" && build.status === "failed";
   const activeLabel = build?.phase
     ? PHASE_LABELS[build.phase]
     : build
@@ -66,6 +72,23 @@ export default function BuildPanel() {
       {buildError && (
         <div className={styles.alert} role="alert">
           <p className={styles.alertText}>{buildError}</p>
+        </div>
+      )}
+
+      {editError && (
+        <div className={styles.alert} role="alert">
+          <p className={styles.alertText}>{editError}</p>
+          {editInstruction && !isActive && (
+            <div className={styles.actions}>
+              <Button
+                fullWidth
+                disabled={!canEdit || isStartingEdit}
+                onClick={() => void startEdit(editInstruction)}
+              >
+                {isStartingEdit ? "Starting edit…" : "Retry edit"}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -120,7 +143,9 @@ export default function BuildPanel() {
         <>
           <div className={styles.alert} role="alert">
             <p className={styles.alertTitle}>
-              Build failed (attempt {build.attempt})
+              {isFailedEdit
+                ? `Edit failed (attempt ${build.attempt})`
+                : `Build failed (attempt ${build.attempt})`}
             </p>
             {build.error_code && (
               <p className={styles.alertText}>
@@ -135,19 +160,39 @@ export default function BuildPanel() {
               </p>
             )}
           </div>
-          <div className={styles.actions}>
-            <Button
-              fullWidth
-              disabled={!canRetry || isStarting}
-              onClick={() => void startBuild()}
-            >
-              {isStarting ? "Starting build…" : "Retry build"}
-            </Button>
-            <p className={styles.hint}>
-              The approved plan stays unchanged — retrying starts a new
-              attempt from the same plan.
-            </p>
-          </div>
+          {isFailedEdit ? (
+            <div className={styles.actions}>
+              <Button
+                fullWidth
+                disabled={!canEdit || isStartingEdit}
+                onClick={() =>
+                  void startEdit(
+                    editInstruction ?? build.edit_instruction ?? "",
+                  )
+                }
+              >
+                {isStartingEdit ? "Starting edit…" : "Retry edit"}
+              </Button>
+              <p className={styles.hint}>
+                Your previous preview is unchanged. Retrying applies the
+                same edit again — or describe a different one in chat.
+              </p>
+            </div>
+          ) : (
+            <div className={styles.actions}>
+              <Button
+                fullWidth
+                disabled={!canRetry || isStarting}
+                onClick={() => void startBuild()}
+              >
+                {isStarting ? "Starting build…" : "Retry build"}
+              </Button>
+              <p className={styles.hint}>
+                The approved plan stays unchanged — retrying starts a new
+                attempt from the same plan.
+              </p>
+            </div>
+          )}
         </>
       )}
 

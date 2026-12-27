@@ -15,7 +15,9 @@ type PreviewPanelProps = {
 
 export default function PreviewPanel({ open, onClose }: PreviewPanelProps) {
   const {
-    build,
+    lastGoodBuild,
+    isEditing,
+    editInstruction,
     preview,
     isLoadingPreview,
     isStartingPreview,
@@ -26,13 +28,17 @@ export default function PreviewPanel({ open, onClose }: PreviewPanelProps) {
     stopPreview,
   } = useBuild();
 
-  if (!open || build?.status !== "succeeded") return null;
+  // Keyed on the last good build so the panel (and the old preview)
+  // survives a running or failed edit.
+  if (!open || !lastGoodBuild) return null;
 
   const isRunning = preview?.state === "running" && Boolean(preview.url);
-  const isBusy = isLoadingPreview || isStartingPreview || isStoppingPreview;
+  const isBusy =
+    isEditing || isLoadingPreview || isStartingPreview || isStoppingPreview;
 
-  const statusLabel =
-    isRunning && preview.url
+  const statusLabel = isEditing
+    ? "Applying your edit…"
+    : isRunning && preview.url
       ? `Running · ${preview.url}`
       : isStartingPreview
         ? "Starting preview…"
@@ -119,11 +125,27 @@ export default function PreviewPanel({ open, onClose }: PreviewPanelProps) {
               <span className={styles.notch} />
             </div>
             {isRunning && preview.url ? (
-              <iframe
-                src={preview.url}
-                title="Generated app preview"
-                className={styles.frame}
-              />
+              <>
+                <iframe
+                  key={preview.image_tag ?? lastGoodBuild.id}
+                  src={preview.url}
+                  title="Generated app preview"
+                  className={styles.frame}
+                />
+                {isEditing && (
+                  <div
+                    className={styles.editingOverlay}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    <span className={styles.pulse} aria-hidden="true" />
+                    <p className={styles.stateText}>
+                      Applying your edit
+                      {editInstruction ? `: ${editInstruction}` : ""}…
+                    </p>
+                  </div>
+                )}
+              </>
             ) : isStartingPreview ? (
               <div className={styles.stateBox} role="status" aria-live="polite">
                 <span className={styles.pulse} aria-hidden="true" />

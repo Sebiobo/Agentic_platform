@@ -171,6 +171,7 @@
 }
 
 .phoneScreen {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -203,6 +204,24 @@
   min-height: 0;
   background: var(--surface);
   border: 0;
+}
+
+/* Shown over the still-running previous preview while an edit builds. */
+.editingOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+  background: var(--scrim);
+}
+
+.editingOverlay .stateText {
+  color: var(--inverse);
 }
 
 .stateBox {

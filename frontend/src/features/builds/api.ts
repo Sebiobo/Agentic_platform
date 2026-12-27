@@ -5,10 +5,15 @@ export type BuildStatus = "queued" | "running" | "succeeded" | "failed";
 
 export type BuildPhase = "generating" | "building" | "reviewing";
 
+export type BuildKind = "build" | "edit";
+
 export type Build = {
   id: string;
   project_id: string;
   attempt: number;
+  kind: BuildKind;
+  edit_instruction: string | null;
+  parent_build_id: string | null;
   status: BuildStatus;
   phase: BuildPhase | null;
   plan_snapshot: ProjectPlan;
@@ -57,6 +62,31 @@ export async function getLatestBuild(
   const res = await apiFetch(`/api/projects/${projectId}/builds/latest`);
   // 404 means the project has no build yet, which is not an error.
   if (res.status === 404) return null;
+  await throwIfError(res);
+  return res.json();
+}
+
+export async function getLatestGoodBuild(
+  projectId: string,
+): Promise<Build | null> {
+  const res = await apiFetch(
+    `/api/projects/${projectId}/builds/latest-succeeded`,
+  );
+  // 404 means no successful build yet, which is not an error.
+  if (res.status === 404) return null;
+  await throwIfError(res);
+  return res.json();
+}
+
+export async function createEdit(
+  projectId: string,
+  instruction: string,
+): Promise<Build> {
+  const res = await apiFetch(`/api/projects/${projectId}/edits`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ instruction }),
+  });
   await throwIfError(res);
   return res.json();
 }

@@ -18,7 +18,7 @@ from schemas.preview import PreviewRead
 from services.build import (
     BuildNotFoundError,
     BuildProjectNotFoundError,
-    get_latest_build,
+    get_latest_succeeded_build,
 )
 from services.project import get_project
 
@@ -52,7 +52,7 @@ async def start_project_preview(
             detail="Project not found",
         )
     try:
-        build = await get_latest_build(db, current_user.id, project_id)
+        build = await get_latest_succeeded_build(db, current_user.id, project_id)
     except BuildProjectNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -63,11 +63,6 @@ async def start_project_preview(
             status_code=status.HTTP_409_CONFLICT,
             detail="Preview is available after a successful build",
         ) from None
-    if build.status != "succeeded":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Preview is available after a successful build",
-        )
 
     try:
         state = await start_preview(project_id, build.attempt, build.id)
@@ -108,7 +103,7 @@ async def read_project_preview(
         )
     attempt: int | None = None
     try:
-        build = await get_latest_build(db, current_user.id, project_id)
+        build = await get_latest_succeeded_build(db, current_user.id, project_id)
         attempt = build.attempt
     except BuildProjectNotFoundError:
         raise HTTPException(
