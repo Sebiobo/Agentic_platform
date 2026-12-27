@@ -16,7 +16,7 @@ export default function UserMenu() {
           Sign in
         </ButtonLink>
         <ButtonLink to="/signup" size="sm">
-          Sign up
+          Create account
         </ButtonLink>
       </div>
     );

@@ -41,7 +41,7 @@ export default function ProjectPlanPanel() {
     [];
 
   const actionLabel = isGenerating
-    ? "Drafting plan…"
+    ? "Drafting the plan…"
     : plan
       ? "Regenerate plan"
       : "Generate plan";
@@ -66,8 +66,8 @@ export default function ProjectPlanPanel() {
           )}
         </div>
         <p className={styles.lede}>
-          The build brief the generator will work from. Generate it from this
-          conversation, then refine the details by chatting.
+          The construction brief the generator starts from. Generate it
+          from this conversation, then adjust the details in the chat.
         </p>
       </header>
 
@@ -122,11 +122,11 @@ export default function ProjectPlanPanel() {
                     aria-live="polite"
                   >
                     <span className={styles.pulse} aria-hidden="true" />
-                    <span>Saving your approval…</span>
+                    <span>Saving approval…</span>
                   </p>
                 ) : (
                   <p className={styles.hint}>
-                    Approving locks this plan as the final brief for the build.
+                    Approval locks this plan in as the final brief for construction.
                   </p>
                 )}
               </>
@@ -156,14 +156,14 @@ export default function ProjectPlanPanel() {
           {plan && project.status === "approved" && (
             <p className={styles.approvedNotice} role="status">
               <span className={styles.approvedDot} aria-hidden="true" />
-              <span>Plan approved. This brief is locked and ready for the build.</span>
+              <span>Plan approved. This brief is locked in and ready for construction.</span>
             </p>
           )}
 
           {isGenerating && (
             <div className={styles.generating} role="status" aria-live="polite">
               <span className={styles.pulse} aria-hidden="true" />
-              <span>Drafting your plan…</span>
+              <span>Drafting the plan…</span>
             </div>
           )}
 
@@ -178,7 +178,7 @@ export default function ProjectPlanPanel() {
           {!plan && !isGenerating && (
             <p className={styles.empty}>
               No plan yet. Generate one from this conversation to see the
-              summary, features, pages, and open questions.
+              summary, features, pages and open questions.
             </p>
           )}
 
@@ -192,7 +192,7 @@ export default function ProjectPlanPanel() {
                   <dd>{plan.target_users}</dd>
                 </div>
                 <div className={styles.fact}>
-                  <dt>Stack</dt>
+                  <dt>Technology</dt>
                   <dd>{STACK_LABELS[plan.stack]}</dd>
                 </div>
               </dl>
@@ -202,7 +202,7 @@ export default function ProjectPlanPanel() {
 
                 {mustHave.length > 0 && (
                   <div className={styles.featureGroup}>
-                    <h4 className={styles.groupTitle}>Must-have</h4>
+                    <h4 className={styles.groupTitle}>Required</h4>
                     <ul className={styles.featureList}>
                       {mustHave.map((feature, index) => (
                         <li
@@ -223,7 +223,7 @@ export default function ProjectPlanPanel() {
 
                 {niceToHave.length > 0 && (
                   <div className={styles.featureGroup}>
-                    <h4 className={styles.groupTitle}>Nice-to-have</h4>
+                    <h4 className={styles.groupTitle}>Optional</h4>
                     <ul className={styles.featureList}>
                       {niceToHave.map((feature, index) => (
                         <li
@@ -282,7 +282,7 @@ export default function ProjectPlanPanel() {
                 <section className={styles.questions}>
                   <h3 className={styles.questionsTitle}>Needs decisions</h3>
                   <p className={styles.questionsHelp}>
-                    Answer these in the chat, then regenerate the plan.
+                    Answer them in the chat, then regenerate the plan.
                   </p>
                   <ul className={styles.list}>
                     {plan.open_questions.map((question, index) => (

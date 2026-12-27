@@ -6,8 +6,8 @@
   flex-direction: column;
   width: var(--sidebar-width);
   padding: var(--space-4) var(--space-3);
-  background: var(--surface);
-  border-right: 1px solid var(--border-strong);
+  background: var(--bg);
+  border-right: 1px solid var(--border);
   box-shadow: var(--shadow-md);
   transform: translateX(-100%);
   transition: transform var(--duration-base) var(--ease);
@@ -29,14 +29,10 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.03em;
-}
-
-.logo span {
-  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text);
 }
 
 .iconButton {
@@ -46,7 +42,7 @@
   height: 44px;
   color: var(--text-muted);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   transition:
     background-color var(--duration-fast) var(--ease),
     color var(--duration-fast) var(--ease);
@@ -63,12 +59,12 @@
   width: 44px;
   height: 44px;
   color: var(--text);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   position: fixed;
   top: var(--space-3);
   left: var(--space-4);
   z-index: var(--z-sidebar-toggle);
-  background: var(--surface-raised);
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-sm);
   transition:
@@ -91,9 +87,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-height: 44px;
   padding: var(--space-3);
   color: var(--text-muted);
-  border-radius: var(--radius-md);
+  background: transparent;
+  border-radius: var(--radius-full);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   transition:
@@ -103,7 +101,20 @@
 
 .navLink:hover {
   color: var(--text);
-  background: var(--surface-hover);
+  background: var(--surface-soft);
+}
+
+.newChat {
+  justify-content: center;
+  width: 100%;
+  color: var(--inverse);
+  background: var(--ink);
+  border-radius: var(--radius-full);
+}
+
+.newChat:hover {
+  color: var(--inverse);
+  background: var(--ink-hover);
 }
 
 .history {
@@ -126,7 +137,7 @@
 
 .active {
   color: var(--text);
-  background: var(--accent-soft);
+  background: var(--surface-soft);
 }
 
 .profile {
@@ -135,6 +146,7 @@
   gap: var(--space-3);
   margin-top: auto;
   padding: var(--space-4) var(--space-2) 0;
+  color: var(--text-muted);
   border-top: 1px solid var(--border);
 }
 
@@ -144,8 +156,8 @@
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  color: var(--accent-contrast);
-  background: var(--accent);
+  color: var(--inverse);
+  background: var(--ink);
   border-radius: var(--radius-full);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);

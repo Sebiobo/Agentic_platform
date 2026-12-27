@@ -39,7 +39,7 @@ export default function SignUpPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Start turning your ideas into applications."
+      subtitle=""
       footer={
         <>
           Already have an account? <Link to="/signin">Sign in</Link>
@@ -51,13 +51,13 @@ export default function SignUpPage() {
         error={error}
         loading={loading}
         submitLabel="Create account"
-        loadingLabel="Creating account..."
+        loadingLabel="Creating account…"
       >
         <AuthField
           id="name"
           label="Full name"
           type="text"
-          placeholder="John Doe"
+          placeholder="Your name"
           autoComplete="name"
           maxLength={100}
           value={name}
@@ -67,9 +67,9 @@ export default function SignUpPage() {
 
         <AuthField
           id="email"
-          label="Email address"
+          label="Email"
           type="email"
-          placeholder="you@example.com"
+          placeholder="name@example.com"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -98,7 +98,7 @@ export default function SignUpPage() {
           id="confirm-password"
           label="Confirm password"
           type="password"
-          placeholder="Repeat your password"
+          placeholder="Repeat password"
           autoComplete="new-password"
           minLength={8}
           maxLength={128}

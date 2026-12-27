@@ -3,9 +3,9 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
@@ -35,6 +35,7 @@
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   white-space: nowrap;
 }
@@ -47,12 +48,18 @@
 }
 
 .status[data-status="ready_for_approval"] .statusDot,
-.status[data-status="approved"] .statusDot {
-  background: var(--accent);
+.status[data-status="approved"] .statusDot,
+.status[data-status="preview_ready"] .statusDot {
+  background: var(--success);
 }
 
-.status[data-status="needs_clarification"] .statusDot,
+.status[data-status="generating"] .statusDot,
 .status[data-status="planning"] .statusDot {
+  background: var(--accent-text);
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
+}
+
+.status[data-status="needs_clarification"] .statusDot {
   background: var(--text-muted);
 }
 
@@ -140,7 +147,7 @@
 .pulse {
   width: 8px;
   height: 8px;
-  background: var(--accent);
+  background: var(--accent-text);
   border-radius: var(--radius-full);
   animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
@@ -170,7 +177,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  background: var(--accent);
+  background: var(--success);
   border-radius: var(--radius-full);
 }
 

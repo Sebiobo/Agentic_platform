@@ -35,11 +35,11 @@ export default function SignInPage() {
 
   return (
     <AuthLayout
-      title="Welcome back"
-      subtitle="Sign in to continue building your ideas."
+      title="Sign in"
+      subtitle=""
       footer={
         <>
-          Don't have an account? <Link to="/signup">Create one</Link>
+          Don&apos;t have an account? <Link to="/signup">Create one</Link>
         </>
       }
     >
@@ -48,13 +48,13 @@ export default function SignInPage() {
         error={error}
         loading={loading}
         submitLabel="Sign in"
-        loadingLabel="Signing in..."
+        loadingLabel="Signing in…"
       >
         <AuthField
           id="email"
-          label="Email address"
+          label="Email"
           type="email"
-          placeholder="you@example.com"
+          placeholder="name@example.com"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -70,7 +70,7 @@ export default function SignInPage() {
             </Link>
           }
           type="password"
-          placeholder="Enter your password"
+          placeholder="Your password"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

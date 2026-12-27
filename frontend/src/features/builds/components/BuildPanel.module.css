@@ -3,9 +3,9 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  background: var(--surface-raised);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 80ms both;
 }
 
@@ -35,6 +35,7 @@
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-radius: var(--radius-full);
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
   white-space: nowrap;
 }
@@ -47,7 +48,7 @@
 }
 
 .status[data-status="running"] .statusDot {
-  background: var(--accent);
+  background: var(--accent-text);
   animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
 
@@ -116,7 +117,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  background: var(--accent);
+  background: var(--accent-text);
   border-radius: var(--radius-full);
   animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }
@@ -156,9 +157,64 @@
 }
 
 .code {
+  padding: 0 var(--space-1);
+  color: var(--code-text);
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
+}
+
+.buildRobot {
+  flex: none;
+}
+
+.bricks {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.bricks span {
+  width: 22px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 3px;
+  animation: brick-load 0.45s ease both;
+}
+
+.bricks span:nth-child(1) {
+  animation-delay: 0s;
+}
+
+.bricks span:nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.bricks span:nth-child(3) {
+  animation-delay: 0.6s;
+}
+
+.bricks span:nth-child(4) {
+  animation-delay: 0.9s;
+}
+
+.bricks span:nth-child(5) {
+  animation-delay: 1.2s;
+}
+
+@keyframes brick-load {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .empty {

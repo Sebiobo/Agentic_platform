@@ -75,7 +75,7 @@ export default function Sidebar({
       >
         <div className={styles.header}>
           <Link to="/" className={styles.logo} onClick={onNewChat}>
-            Build<span>AI</span>
+            Agentic Platform
           </Link>
 
           <button
@@ -90,15 +90,19 @@ export default function Sidebar({
         </div>
 
         <nav className={styles.navigation}>
-          <Link to="/" className={styles.navLink} onClick={onNewChat}>
+          <Link
+            to="/"
+            className={`${styles.navLink} ${styles.newChat}`}
+            onClick={onNewChat}
+          >
             <PlusIcon />
-            New chat
+            New conversation
           </Link>
         </nav>
 
         {conversations.length > 0 && (
           <div className={styles.history}>
-            <span className={styles.sectionTitle}>Recent</span>
+            <span className={styles.sectionTitle}>Saved</span>
             {conversations.map((conv) => (
               <button
                 key={conv.id}

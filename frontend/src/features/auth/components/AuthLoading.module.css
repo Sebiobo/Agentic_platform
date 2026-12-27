@@ -19,7 +19,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  background: var(--accent);
+  background: var(--accent-text);
   border-radius: var(--radius-full);
   animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
 }

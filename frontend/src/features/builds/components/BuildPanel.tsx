@@ -1,9 +1,9 @@
 import Button from "../../../components/ui/Button";
+import RobotMark from "../../../components/ui/RobotMark";
 import { usePlanner } from "../../planner/usePlanner";
 import type { BuildPhase, BuildStatus } from "../api";
 import { useBuild } from "../useBuild";
 import styles from "./BuildPanel.module.css";
-import PreviewPanel from "./PreviewPanel";
 
 const STATUS_LABELS: Record<BuildStatus, string> = {
   queued: "Queued",
@@ -15,7 +15,7 @@ const STATUS_LABELS: Record<BuildStatus, string> = {
 const PHASE_LABELS: Record<BuildPhase, string> = {
   generating: "Generating files…",
   building: "Building…",
-  reviewing: "Reviewing & repairing…",
+  reviewing: "Checking and fixing…",
 };
 
 export default function BuildPanel() {
@@ -79,11 +79,18 @@ export default function BuildPanel() {
       {build && isActive && (
         <>
           <div className={styles.statusLine} role="status" aria-live="polite">
-            <span className={styles.pulse} aria-hidden="true" />
+            <RobotMark size={48} className={styles.buildRobot} />
             <span>{activeLabel}</span>
+            <span className={styles.bricks} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
           </div>
           <p className={styles.hint}>
-            Attempt {build.attempt}. This can take a few minutes — status
+            Attempt {build.attempt}. It may take a few minutes — status
             updates automatically.
           </p>
           <Button fullWidth disabled>
@@ -99,14 +106,13 @@ export default function BuildPanel() {
             <span>
               Build succeeded (attempt {build.attempt}, build{" "}
               <code className={styles.code}>{build.id.slice(0, 8)}</code>).
-              Generated files are on the backend host under{" "}
+              The generated files are on the backend host in{" "}
               <code className={styles.code}>
                 workspace/{project.id}/
               </code>
               .
             </span>
           </div>
-          <PreviewPanel />
         </>
       )}
 
@@ -138,8 +144,8 @@ export default function BuildPanel() {
               {isStarting ? "Starting build…" : "Retry build"}
             </Button>
             <p className={styles.hint}>
-              The approved plan is unchanged — retrying runs a new attempt
-              from the same plan.
+              The approved plan stays unchanged — retrying starts a new
+              attempt from the same plan.
             </p>
           </div>
         </>
@@ -157,14 +163,14 @@ export default function BuildPanel() {
                 {isStarting ? "Starting build…" : "Start build"}
               </Button>
               <p className={styles.hint}>
-                Generates the app from the approved plan and builds it. This
-                can take a few minutes.
+                Generates the app from the approved plan and builds it. It may
+                take a few minutes.
               </p>
             </div>
           ) : (
             <p className={styles.empty}>
-              Build unlocks after plan approval. Approve the plan above, then
-              start the build here.
+              The build unlocks after the plan is approved. Approve the plan
+              above, then start the build here.
             </p>
           )}
         </>
