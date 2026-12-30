@@ -8,6 +8,7 @@ with the planner module (``services.llm``).
 """
 
 import asyncio
+import logging
 from typing import Any
 
 import httpx
@@ -16,6 +17,8 @@ from pydantic import BaseModel, Field, ValidationError
 from config import settings
 from schemas.project import ProjectPlan
 from services.llm import ENDPOINT, extract_text, strip_code_fences
+
+logger = logging.getLogger(__name__)
 
 # Antigravity-supported balanced model; builder-only (planner keeps its own model).
 MODEL = "gemini-3.8-flash"
@@ -280,12 +283,13 @@ async def _request_files_gemini(user_text: str) -> GeneratedFiles:
             continue
 
         if not response.is_success:
-            detail = _provider_error_message(response)
-            message = (
-                f"The builder provider returned status {response.status_code}: {detail}"
-                if detail
-                else f"The builder provider returned status {response.status_code}"
+            # Details may name our account; keep them in the log, not on the build.
+            logger.warning(
+                "Gemini returned status %d: %s",
+                response.status_code,
+                _provider_error_message(response),
             )
+            message = f"The builder provider returned status {response.status_code}"
             if response.status_code not in RETRYABLE_STATUS_CODES or is_last_attempt:
                 raise BuilderLLMUnavailable(message)
             await asyncio.sleep(_retry_delay(response, attempt))
@@ -387,12 +391,13 @@ async def _request_files_groq(user_text: str) -> GeneratedFiles:
             continue
 
         if not response.is_success:
-            detail = _provider_error_message(response)
-            message = (
-                f"The builder provider returned status {response.status_code}: {detail}"
-                if detail
-                else f"The builder provider returned status {response.status_code}"
+            # Details may name our account; keep them in the log, not on the build.
+            logger.warning(
+                "Groq returned status %d: %s",
+                response.status_code,
+                _provider_error_message(response),
             )
+            message = f"The builder provider returned status {response.status_code}"
             if response.status_code not in RETRYABLE_STATUS_CODES or is_last_attempt:
                 raise BuilderLLMUnavailable(message)
             await asyncio.sleep(_retry_delay(response, attempt))
