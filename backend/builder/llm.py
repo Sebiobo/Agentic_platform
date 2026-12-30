@@ -9,6 +9,7 @@ with the planner module (``services.llm``).
 
 import asyncio
 import logging
+from pathlib import PurePosixPath
 from typing import Any
 
 import httpx
@@ -39,7 +40,7 @@ RETRY_BASE_DELAY_SECONDS = 2.0
 MAX_RETRY_AFTER_SECONDS = 30.0
 MAX_PROVIDER_ERROR_CHARS = 200
 MAX_PROVIDER_DETAIL_CHARS = 500
-MAX_REPAIR_FILES_CHARS = 20_000
+MAX_PROMPT_FILES_CHARS = 60_000
 
 SYSTEM_INSTRUCTION = (
     "You are a senior React + Vite + TypeScript engineer. Implement the "
@@ -154,6 +155,10 @@ class BuilderLLMUnavailable(BuilderLLMError):
 
 class BuilderLLMInvalidOutput(BuilderLLMError):
     code = "llm_invalid_output"
+
+
+class AppTooLargeError(BuilderLLMError):
+    code = "app_too_large"
 
 
 def _finish_reason(body: dict[str, Any]) -> str | None:
@@ -477,31 +482,49 @@ async def generate_app_files(plan: ProjectPlan) -> list[GeneratedFile]:
 
 def _format_current_files(
     current_files: dict[str, str], priority_paths: list[str]
-) -> str:
-    """Render current files for a prompt, priority paths first, capped."""
+) -> tuple[str, list[str]]:
+    """Render whole files for a prompt, priority paths first, up to a cap.
+
+    Returns the text and the paths left out. Files are never cut: the
+    provider returns full replacements, so it would drop what it cannot see.
+    """
     priority = [path for path in priority_paths if path in current_files]
     ordered_paths = [
         *priority,
         *sorted(path for path in current_files if path not in priority),
     ]
-    files_text = ""
-    omitted_count = 0
-    for index, path in enumerate(ordered_paths):
+    blocks: list[str] = []
+    omitted: list[str] = []
+    remaining = MAX_PROMPT_FILES_CHARS
+    for path in ordered_paths:
         block = f"--- {path} ---\n{current_files[path]}"
-        candidate = f"{files_text}\n\n{block}" if files_text else block
-        if len(candidate) <= MAX_REPAIR_FILES_CHARS:
-            files_text = candidate
+        if len(block) > remaining:
+            omitted.append(path)
             continue
-        if not files_text:
-            files_text = block[:MAX_REPAIR_FILES_CHARS]
-            omitted_count = len(ordered_paths) - index - 1
-        else:
-            omitted_count = len(ordered_paths) - index
-        break
-    if omitted_count:
-        note = f"[{omitted_count} additional file(s) omitted for brevity]"
-        files_text = f"{files_text}\n\n{note}" if files_text else note
-    return files_text
+        blocks.append(block)
+        remaining -= len(block)
+    if priority and priority[0] in omitted:
+        raise AppTooLargeError(f"{priority[0]} is too large for the AI to change")
+    if omitted:
+        blocks.append(
+            "These files also exist but are too large to show. Do not return "
+            f"or delete them: {', '.join(omitted)}"
+        )
+    return "\n\n".join(blocks), omitted
+
+
+def _drop_unseen_changes(result: GeneratedFiles, omitted: list[str]) -> GeneratedFiles:
+    """Ignore changes to files the provider was not shown."""
+    # casefold: Windows treats src/app.tsx and src/App.tsx as one file.
+    unseen = {path.casefold() for path in omitted}
+
+    def seen(path: str) -> bool:
+        return str(PurePosixPath(path)).casefold() not in unseen
+
+    return GeneratedFiles(
+        files=[file for file in result.files if seen(file.path)],
+        delete=[path for path in result.delete if seen(path)],
+    )
 
 
 async def repair_app_files(
@@ -510,7 +533,7 @@ async def repair_app_files(
     error_output: str,
 ) -> list[GeneratedFile]:
     """Ask the provider for full-file replacements that fix a failed build."""
-    files_text = _format_current_files(
+    files_text, omitted = _format_current_files(
         current_files,
         sorted(path for path in current_files if path in error_output),
     )
@@ -523,7 +546,7 @@ async def repair_app_files(
         f"Build output (tail):\n{error_output[-MAX_ERROR_CHARS:]}\n\n"
         f"Current files:\n{files_text}"
     )
-    return (await _request_files(user_text)).files
+    return _drop_unseen_changes(await _request_files(user_text), omitted).files
 
 
 _EDIT_PRIORITY_PATHS = ["src/App.tsx", "src/index.css", "index.html", "src/main.tsx"]
@@ -535,7 +558,7 @@ async def edit_app_files(
     instruction: str,
 ) -> GeneratedFiles:
     """Ask the provider for full-file replacements applying ``instruction``."""
-    files_text = _format_current_files(current_files, _EDIT_PRIORITY_PATHS)
+    files_text, omitted = _format_current_files(current_files, _EDIT_PRIORITY_PATHS)
     user_text = (
         "Apply the user's edit instruction to the existing application. "
         "Return in `files` the complete contents ONLY of new/changed "
@@ -551,4 +574,4 @@ async def edit_app_files(
         f"Plan:\n{plan.model_dump_json(indent=2)}\n\n"
         f"Current files:\n{files_text}"
     )
-    return await _request_files(user_text)
+    return _drop_unseen_changes(await _request_files(user_text), omitted)
