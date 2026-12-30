@@ -42,8 +42,12 @@ A typical development server command, inferred from the project layout and the
 
 ```bash
 cd backend
-uv run uvicorn main:app --reload
+uv run uvicorn main:app --reload --no-proxy-headers
 ```
+
+`--no-proxy-headers` stops clients from faking their IP through
+`X-Forwarded-For`, which the login rate limit relies on. Leave it out only
+behind a trusted proxy that overwrites that header.
 
 Run commands from `backend/` because imports are top-level
 (`from api...`, `from core...`, etc.).

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 
 from api.deps import CurrentUser, DbSession
-from core.rate_limit import login_limiter, register_limiter
+from core.rate_limit import login_email_limiter, login_limiter, register_limiter
 from core.security import create_access_token
 from schemas.token import Token
 from schemas.user import UserCreate, UserRead
@@ -56,6 +56,8 @@ async def login(
     db: DbSession,
 ) -> Token:
     login_limiter.check(_client_ip(request))
+    # The client IP can be shared or spoofed behind a proxy; the email cannot.
+    login_email_limiter.check(form_data.username.strip().lower()[:255])
     user = await authenticate_user(db, form_data.username, form_data.password)
     if user is None:
         raise HTTPException(
