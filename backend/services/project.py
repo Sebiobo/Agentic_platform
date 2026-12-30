@@ -132,7 +132,13 @@ async def approve_project_plan(
     user_id: UUID,
     project_id: UUID,
 ) -> Project | None:
-    project = await get_project(db, user_id, project_id)
+    # Locked like save_project_plan, so the plan cannot change mid-approval.
+    result = await db.scalars(
+        select(Project)
+        .where(Project.id == project_id, Project.user_id == user_id)
+        .with_for_update()
+    )
+    project = result.first()
     if project is None:
         return None
 
