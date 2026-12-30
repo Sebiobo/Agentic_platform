@@ -12,10 +12,14 @@ from services.user import get_user_by_id
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
+# "function" scope closes the session before background tasks run. The default
+# scope would hold a pool connection for a whole build.
+DbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
+
 
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: DbSession,
 ) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -40,5 +44,4 @@ async def get_current_user(
     return user
 
 
-DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
