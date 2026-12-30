@@ -12,6 +12,7 @@ from config import settings
 from db.session import async_session
 from models.build import Build
 from models.project import Project
+from models.user import User
 from services.project import get_project
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,9 @@ STALE_GENERATING_AFTER = timedelta(seconds=600)
 
 
 MAX_CONCURRENT_BUILDS = 2
+# Per user. Failed builds count too: they also cost LLM calls.
+MAX_ACTIVE_BUILDS_PER_USER = 1
+MAX_BUILDS_PER_USER_PER_DAY = 20
 _build_slots = asyncio.Semaphore(MAX_CONCURRENT_BUILDS)
 
 
@@ -82,6 +86,10 @@ class ProjectNotEditableError(BuildError):
 
 class ActiveBuildExistsError(BuildError):
     """A queued or running build already exists for the project."""
+
+
+class UserBuildLimitError(BuildError):
+    """The user has too many active builds or used up the daily builds."""
 
 
 class BuildNotFoundError(BuildError):
@@ -187,6 +195,29 @@ async def recover_after_restart(db: AsyncSession) -> None:
     await asyncio.to_thread(discard_attempts)
 
 
+async def _check_user_build_limits(db: AsyncSession, user_id: UUID) -> None:
+    # The lock makes parallel requests for different projects count in turn.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    user_builds = (
+        select(func.count())
+        .select_from(Build)
+        .join(Project, Project.id == Build.project_id)
+        .where(Project.user_id == user_id)
+    )
+    active = await db.scalar(user_builds.where(Build.status.in_(ACTIVE_BUILD_STATUSES)))
+    if active >= MAX_ACTIVE_BUILDS_PER_USER:
+        raise UserBuildLimitError(
+            "Another of your projects is building. Wait for it to finish."
+        )
+    today = await db.scalar(
+        user_builds.where(Build.created_at > datetime.now(UTC) - timedelta(days=1))
+    )
+    if today >= MAX_BUILDS_PER_USER_PER_DAY:
+        raise UserBuildLimitError(
+            f"You reached the limit of {MAX_BUILDS_PER_USER_PER_DAY} builds in 24 hours"
+        )
+
+
 async def _insert_queued_build(
     db: AsyncSession,
     project: Project,
@@ -204,6 +235,7 @@ async def _insert_queued_build(
     )
     if active_result.first() is not None:
         raise ActiveBuildExistsError("An active build already exists")
+    await _check_user_build_limits(db, project.user_id)
 
     max_attempt = await db.scalar(
         select(func.max(Build.attempt)).where(Build.project_id == project.id)
@@ -237,8 +269,8 @@ async def create_build(
     user_id: UUID,
     project_id: UUID,
 ) -> Build:
-    # Unblock projects whose previous build was orphaned by a restart.
-    await reconcile_stale_builds(db, project_id=project_id)
+    # Orphaned builds block their project and count toward the user's limit.
+    await reconcile_stale_builds(db)
     project = await _lock_owned_project(db, user_id, project_id)
 
     if project.plan is None:
@@ -267,7 +299,7 @@ async def create_edit_build(
     instruction: str,
 ) -> Build:
     """Queue an edit build applying ``instruction`` to the last good build."""
-    await reconcile_stale_builds(db, project_id=project_id)
+    await reconcile_stale_builds(db)
     project = await _lock_owned_project(db, user_id, project_id)
 
     if project.status != "preview_ready":

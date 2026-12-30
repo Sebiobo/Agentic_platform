@@ -32,7 +32,12 @@ CONTAINER_PORT = 8080
 MEMORY = "256m"
 CPUS = "0.5"
 PIDS_LIMIT = 64
+PREVIEW_SECONDS = 30 * 60
 MAX_ERROR_CHARS = 4_000
+
+# Docker prints this when the app itself does not compile. Any other failure
+# (npm registry, disk, daemon) is not something the LLM can repair.
+_COMPILE_FAILED_MARKER = 'npm run build" did not complete successfully'
 
 _DOCKER_UNAVAILABLE_MARKERS = (
     "cannot connect to the docker daemon",
@@ -304,9 +309,12 @@ async def _wait_until_ready(
 async def build_app(
     project_id: UUID, attempt: int, workspace: Path
 ) -> tuple[bool, str]:
-    """Build the workspace into this attempt's image; return (ok, output)."""
+    """Build the workspace into this attempt's image; return (ok, output).
+
+    Not ok means the app does not compile; other failures raise SandboxError.
+    """
     await asyncio.to_thread(_prepare_build_context, workspace)
-    return await _run_docker(
+    ok, output = await _run_docker(
         [
             "build",
             "--progress=plain",
@@ -319,6 +327,30 @@ async def build_app(
         cwd=BACKEND_DIR,
         timeout=settings.SANDBOX_BUILD_TIMEOUT_SECONDS,
     )
+    if not ok and _COMPILE_FAILED_MARKER not in output:
+        logger.error("docker build failed: %s", _truncate(output))
+        raise SandboxError("The build server had a problem. Try again later.")
+    return ok, output
+
+
+async def remove_old_images(project_id: UUID, keep_attempt: int) -> None:
+    """Delete the project's other images; cleanup failures are only logged."""
+    keep = _image_tag(project_id, keep_attempt)
+    repository = keep.rpartition(":")[0]
+    try:
+        _ok, output = await _run_docker(
+            ["image", "ls", "--format", "{{.Repository}}:{{.Tag}}", repository]
+        )
+        old = [
+            tag
+            for tag in output.split()
+            if tag.startswith(f"{repository}:") and tag != keep
+        ]
+        if old:
+            # An image a preview still runs is refused; the next build retries.
+            await _run_docker(["image", "rm", *old])
+    except SandboxError:
+        logger.warning("could not remove old images of %s", project_id, exc_info=True)
 
 
 async def _ensure_image(project_id: UUID, attempt: int, workspace: Path) -> str:
@@ -381,6 +413,12 @@ async def start_preview(
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             image_tag,
+            # Ends the container by itself, even if the backend is restarted.
+            "timeout",
+            str(PREVIEW_SECONDS),
+            "nginx",
+            "-g",
+            "daemon off;",
         ]
     )
     if not ok:

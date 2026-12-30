@@ -3,6 +3,7 @@ import os
 import uuid
 
 import pytest
+from sqlalchemy import select
 
 import models  # noqa: F401
 from db.base import Base
@@ -11,7 +12,10 @@ from models.build import Build
 from models.project import Project
 from models.user import User
 from services.build import (
+    MAX_BUILDS_PER_USER_PER_DAY,
     MAX_CONCURRENT_BUILDS,
+    UserBuildLimitError,
+    create_build,
     finish_build,
     reconcile_stale_builds,
     schedule_build_run,
@@ -83,3 +87,53 @@ def test_concurrent_builds_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("builder.runner.run_build", fake_run_build)
     asyncio.run(scenario())
     assert (peak, finished) == (MAX_CONCURRENT_BUILDS, 6)
+
+
+async def _limits_scenario() -> None:
+    plan = {"summary": "s"}
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with async_session() as db:
+        user = User(email=f"{uuid.uuid4().hex}@example.com")
+        db.add(user)
+        await db.flush()
+        projects = [
+            Project(user_id=user.id, title="t", status="approved", plan=plan)
+            for _ in range(3)
+        ]
+        db.add_all(projects)
+        await db.commit()
+        user_id, project_ids = user.id, [project.id for project in projects]
+
+    async def start(project_id: uuid.UUID) -> uuid.UUID:
+        async with async_session() as db:
+            return (await create_build(db, user_id, project_id)).id
+
+    # Parallel requests for different projects: exactly one may start.
+    results = await asyncio.gather(*map(start, project_ids), return_exceptions=True)
+    started = [result for result in results if isinstance(result, uuid.UUID)]
+    assert len(started) == 1
+    assert sum(isinstance(r, UserBuildLimitError) for r in results) == 2
+
+    async with async_session() as db:
+        for build in await db.scalars(select(Build).where(Build.id.in_(started))):
+            build.status = "failed"
+        db.add_all(
+            Build(
+                project_id=project_ids[0],
+                attempt=attempt,
+                status="failed",
+                plan_snapshot=plan,
+                template_version="t",
+            )
+            for attempt in range(100, 100 + MAX_BUILDS_PER_USER_PER_DAY - 1)
+        )
+        await db.commit()
+    with pytest.raises(UserBuildLimitError, match="24 hours"):
+        await start(project_ids[1])
+    await engine.dispose()
+
+
+@needs_database
+def test_builds_are_limited_per_user() -> None:
+    asyncio.run(_limits_scenario())

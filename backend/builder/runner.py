@@ -26,7 +26,12 @@ from builder.llm import (
     repair_app_files,
 )
 from config import settings
-from sandbox import DockerNotAvailableError, SandboxError, build_app
+from sandbox import (
+    DockerNotAvailableError,
+    SandboxError,
+    build_app,
+    remove_old_images,
+)
 from schemas.project import ProjectPlan
 from services.build import (
     MAX_ERROR_MESSAGE_CHARS,
@@ -553,6 +558,7 @@ async def run_build(build_id: UUID) -> None:
                 await finish_build(
                     build_id, status="succeeded", error_code=None, error_message=None
                 )
+                await remove_old_images(project_id, attempt_number)
                 return
             if attempt >= max_rounds:
                 # Build tools print the real error last, so keep the tail.

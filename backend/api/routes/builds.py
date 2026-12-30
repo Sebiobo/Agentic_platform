@@ -12,6 +12,7 @@ from services.build import (
     MissingBuildPlanError,
     ProjectNotBuildableError,
     ProjectNotEditableError,
+    UserBuildLimitError,
     create_build,
     create_edit_build,
     get_build,
@@ -59,6 +60,11 @@ async def create_project_build(
             status_code=status.HTTP_409_CONFLICT,
             detail="An active build already exists for this project",
         ) from None
+    except UserBuildLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
+        ) from None
 
 
 @router.post(
@@ -94,6 +100,11 @@ async def create_project_edit(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="An active build already exists for this project",
+        ) from None
+    except UserBuildLimitError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(exc),
         ) from None
 
 

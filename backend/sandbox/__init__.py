@@ -9,6 +9,7 @@ from sandbox.runner import (
     SandboxError,
     build_app,
     get_preview_state,
+    remove_old_images,
     start_preview,
     stop_preview,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "SandboxError",
     "build_app",
     "get_preview_state",
+    "remove_old_images",
     "start_preview",
     "stop_preview",
 ]
