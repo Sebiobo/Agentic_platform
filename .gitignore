@@ -36,3 +36,5 @@ workspace/
 .agents/
 THREAT-MODEL.md
 PRODUCT.md
+DEPLOY.md
+.claude/
