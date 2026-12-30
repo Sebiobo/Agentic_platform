@@ -7,7 +7,6 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import lazyload
 
 from config import settings
 from db.session import async_session
@@ -354,7 +353,6 @@ async def claim_build(
         result = await db.scalars(
             select(Build)
             .where(Build.id == build_id, Build.status == "queued")
-            .options(lazyload(Build.project))
             .with_for_update()
         )
         build = result.first()

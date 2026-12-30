@@ -1,6 +1,5 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     JSON,
@@ -12,13 +11,10 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 from uuid_utils.compat import uuid7
 
 from db.base import Base
-
-if TYPE_CHECKING:
-    from models.project import Project
 
 
 class Build(Base):
@@ -71,5 +67,3 @@ class Build(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
-
-    project: Mapped["Project"] = relationship(lazy="selectin")
