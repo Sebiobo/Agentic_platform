@@ -29,7 +29,12 @@ from builder.llm import (
 )
 from config import settings
 from schemas.project import ProjectPlan
-from services.build import claim_build, finish_build, set_build_phase
+from services.build import (
+    MAX_ERROR_MESSAGE_CHARS,
+    claim_build,
+    finish_build,
+    set_build_phase,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -330,8 +335,15 @@ def _validate_generated_path(raw_path: str) -> str | None:
     return normalized
 
 
-def _write_scaffold(workspace: Path) -> dict[str, str]:
-    for relative, content in SCAFFOLD_FILES.items():
+def _write_scaffold(
+    workspace: Path, current: dict[str, str] | None = None
+) -> dict[str, str]:
+    """Write the fixed config, overlaid with the current app's sources if any.
+
+    The caps on LLM output do not apply here: dropping a file would lose code.
+    """
+    files = SCAFFOLD_FILES | (current or {})
+    for relative, content in files.items():
         destination = _safe_destination(workspace, relative)
         if destination is None:
             raise BuildFailure(
@@ -339,7 +351,7 @@ def _write_scaffold(workspace: Path) -> dict[str, str]:
             )
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(content, encoding="utf-8")
-    return dict(SCAFFOLD_FILES)
+    return files
 
 
 def _read_current_files(
@@ -390,20 +402,6 @@ def _read_current_files(
             continue
         files[relative] = content
     return files
-
-
-def _seed_from_current(workspace: Path, current: dict[str, str]) -> dict[str, str]:
-    """Scaffold (fixed config) overlaid with the current app's sources."""
-    written = _write_scaffold(workspace)
-    seeded = _write_generated_files(
-        workspace,
-        [
-            GeneratedFile(path=path, content=content)
-            for path, content in current.items()
-        ],
-    )
-    written.update(seeded)
-    return written
 
 
 TAILWIND_IMPORT = '@import "tailwindcss";'
@@ -586,7 +584,7 @@ async def run_build(build_id: UUID) -> None:
             )
             if not current:
                 raise BuildFailure("no_current_app", "No current generated app to edit")
-            written = await asyncio.to_thread(_seed_from_current, workspace, current)
+            written = await asyncio.to_thread(_write_scaffold, workspace, current)
             edited = await edit_app_files(plan, current, edit_instruction)
             deleted = await asyncio.to_thread(
                 _apply_deletions, workspace, edited.delete
@@ -632,8 +630,10 @@ async def run_build(build_id: UUID) -> None:
                 )
                 return
             if attempt >= max_rounds:
+                # Build tools print the real error last, so keep the tail.
                 raise BuildFailure(
-                    "build_failed", output or "Generated app build failed"
+                    "build_failed",
+                    output[-MAX_ERROR_MESSAGE_CHARS:] or "Generated app build failed",
                 )
 
             await set_build_phase(build_id, "reviewing")
