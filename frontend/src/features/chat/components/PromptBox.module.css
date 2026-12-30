@@ -1,32 +1,63 @@
 .wrapper {
-  text-align: left;
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 120ms both;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.box {
-  padding: var(--space-3);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
+.suggestions {
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion {
+  min-height: 36px;
+  color: var(--text-muted);
+  text-align: left;
+  transition: color var(--duration-fast) var(--ease);
+}
+
+.suggestion::before {
+  color: var(--accent-text);
+  content: "+ ";
+}
+
+.suggestion:hover {
+  color: var(--text);
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--text-muted);
   border-radius: var(--radius-composer);
   transition:
     border-color var(--duration-fast) var(--ease),
     box-shadow var(--duration-fast) var(--ease);
 }
 
-.box:focus-within {
+.line > * {
+  line-height: 28px;
+}
+
+.line:focus-within {
   border-color: var(--accent-text);
   box-shadow: 0 0 0 3px var(--ring);
 }
 
+/* Line height + padding match the 44px send button. */
+.line > :not(.send) {
+  padding: var(--space-2) 0;
+}
+
 .textarea {
-  display: block;
-  width: 100%;
-  min-height: 88px;
+  flex: 1;
+  min-width: 0;
+  max-height: 168px;
   resize: none;
   background: transparent;
   border: 0;
-  font-size: var(--text-lg);
-  line-height: var(--leading-normal);
+  field-sizing: content;
 }
 
 .textarea:focus,
@@ -38,37 +69,21 @@
   color: var(--text-muted);
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  margin-top: var(--space-3);
-}
-
 .send {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-4);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: var(--space-2);
   color: var(--inverse);
   background: var(--ink);
   border-radius: var(--radius-full);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  transition:
-    transform var(--duration-fast) var(--ease),
-    background-color var(--duration-fast) var(--ease),
-    opacity var(--duration-fast) var(--ease);
+  transition: background-color var(--duration-fast) var(--ease);
 }
 
 .send:hover:not(:disabled) {
   background: var(--ink-hover);
-}
-
-.send:active:not(:disabled) {
-  transform: scale(0.97);
 }
 
 .send:disabled {
@@ -76,63 +91,9 @@
   background: var(--surface-soft);
 }
 
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.suggestions {
-  display: flex;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-.suggestions li {
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
-}
-
-.suggestions li:nth-child(1) {
-  animation-delay: 180ms;
-}
-
-.suggestions li:nth-child(2) {
-  animation-delay: 240ms;
-}
-
-.suggestions li:nth-child(3) {
-  animation-delay: 300ms;
-}
-
-.chip {
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-full);
-  font-size: var(--text-sm);
-  transition:
-    background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
-}
-
-.chip:hover {
-  color: var(--text);
-  background: var(--surface-soft);
-}
-
-.chip:active {
-  transform: scale(0.97);
+/* 16px stops phones from zooming in on focus. */
+@media (max-width: 899px) {
+  .line {
+    font-size: 1rem;
+  }
 }

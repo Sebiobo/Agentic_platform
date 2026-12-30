@@ -38,15 +38,15 @@ function describeGenerationError(error: unknown): string {
       return "Planning is locked for this project. Plans cannot be generated once a project is approved, generating, or has a preview.";
     }
     if (error.status === 503) {
-      return "The planner is not configured on the server. Check the backend configuration, then try again.";
+      return "Planning is not available right now. Try again later.";
     }
     if (error.status === 504) {
       return "The planner took too long to respond. Try again in a moment.";
     }
     if (error.status === 502) {
       return error.message.toLowerCase().includes("invalid")
-        ? "The planner returned an invalid plan. Try again."
-        : "The planner provider could not complete the request. Try again in a moment.";
+        ? "The plan did not come out right. Try again."
+        : "The plan could not be created. Try again in a moment.";
     }
     return error.message;
   }

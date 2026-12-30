@@ -1,336 +1,114 @@
-/* Preview side panel: header with actions, a phone-framed viewport, and
-   the start footer. On desktop it is a flex sibling of the conversation
-   column; below desktop widths it becomes a right drawer, and on phones
-   a full-screen overlay. */
-.panel {
+.window {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  height: 100%;
   overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 80ms both;
+  box-shadow: var(--shadow-md);
 }
 
-.head {
+.bar {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--surface);
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
-.headRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.address {
+  flex: 1;
+  min-width: 0;
+  margin-right: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  overflow: hidden;
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.title {
-  flex: none;
-  font-size: var(--text-lg);
-}
-
-.closeButton {
+.tool {
   display: grid;
   flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
   color: var(--text-muted);
-  background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--radius-full);
   transition:
     background-color var(--duration-fast) var(--ease),
     color var(--duration-fast) var(--ease);
 }
 
-.closeButton:hover {
+.tool:hover:not(:disabled),
+.tool[aria-pressed="true"] {
   color: var(--text);
   background: var(--surface-hover);
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.statusDot {
+.error {
   flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  background: var(--text-muted);
-  border-radius: var(--radius-full);
-}
-
-.statusDot[data-state="running"] {
-  background: var(--success);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.statusDot[data-state="busy"] {
-  background: var(--accent-text);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.statusDot[data-state="error"] {
-  background: var(--danger);
-}
-
-.statusText {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.headActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.openLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  color: var(--text);
-  background: var(--surface);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  text-decoration: none;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-full);
-  transition:
-    background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease);
-}
-
-.openLink:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
-}
-
-.stopButton {
-  gap: var(--space-2);
-}
-
-.alert {
-  flex: none;
-  margin: var(--space-3) var(--space-4);
-  margin-bottom: 0;
   padding: var(--space-3) var(--space-4);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-}
-
-.alertText {
   color: var(--danger);
+  background: var(--danger-bg);
   font-size: var(--text-sm);
-  line-height: var(--leading-normal);
 }
 
 .body {
+  position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
-  align-items: center;
+  justify-content: center;
   min-height: 0;
-  overflow-y: auto;
-  padding: var(--space-5) var(--space-4);
   background: var(--surface-soft);
 }
 
-/* Phone bezel: the generated app sits in a screen with a status-bar strip
-   and notch, at a phone aspect ratio. */
-.phone {
-  flex: none;
-  width: min(100%, 330px);
-  aspect-ratio: 9 / 19.5;
-  padding: var(--space-2);
-  background: var(--code-bg);
-  border: 1px solid var(--code-border);
-  border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
-}
-
-.phoneScreen {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--surface);
-  border-radius: var(--radius-lg);
-}
-
-.phoneBar {
-  display: flex;
-  flex: none;
-  justify-content: center;
-  padding: var(--space-2) 0 var(--space-1);
-  background: var(--surface);
-}
-
-.notch {
-  display: block;
-  width: var(--space-11);
-  height: var(--space-1);
-  background: var(--code-bg);
-  border-radius: var(--radius-full);
-}
-
 .frame {
-  display: block;
-  flex: 1;
   width: 100%;
-  min-height: 0;
+  height: 100%;
   background: var(--surface);
   border: 0;
 }
 
-/* Shown over the still-running previous preview while an edit builds. */
-.editingOverlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  text-align: center;
-  background: var(--scrim);
-}
-
-.editingOverlay .stateText {
-  color: var(--inverse);
-}
-
-.stateBox {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  text-align: center;
-}
-
-.stateRobot {
-  flex: none;
-}
-
-.stateText {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
+.framePhone {
+  max-width: 390px;
 }
 
 .empty {
-  max-width: 42ch;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
-.pulse {
-  flex: none;
-  width: var(--space-3);
-  height: var(--space-3);
-  background: var(--accent-text);
-  border-radius: var(--radius-full);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.footer {
   display: flex;
-  flex: none;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3) var(--space-5);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface);
-  border-top: 1px solid var(--border);
+  justify-content: center;
+  gap: var(--space-4);
 }
 
-.hint {
-  flex: 1 1 220px;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
+/* Over the previous version, which stays usable while a change is made. */
+.updating {
+  position: absolute;
+  bottom: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  color: var(--inverse);
+  background: var(--ink);
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
 }
 
-.startButton {
-  flex: 1 1 180px;
-  max-width: 280px;
-  margin-left: auto;
-}
-
-/* Desktop: fixed-width sibling of the conversation column. The phone
-   width is capped so its height fits the panel body without scrolling. */
-@media (min-width: 1181px) {
-  .panel {
-    flex: none;
-    width: 420px;
-  }
-
-  .body {
-    justify-content: center;
-  }
-
-  .phone {
-    width: min(100%, 330px, calc((100dvh - 280px) * 0.4615));
-  }
-}
-
-/* Tablet: right-side drawer over the conversation. */
-@media (max-width: 1180px) {
-  .panel {
+/* Small screens: the app takes the whole screen. */
+@media (max-width: 899px) {
+  .window {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: var(--z-backdrop);
-    width: min(440px, 100vw);
-    border: 0;
-    border-left: 1px solid var(--border-strong);
-    border-radius: 0;
-    box-shadow: var(--shadow-md);
-  }
-}
-
-/* Phone: full-screen overlay; the phone frame may scroll with the body. */
-@media (max-width: 768px) {
-  .panel {
     inset: 0;
-    width: 100vw;
-    border-left: 0;
+    z-index: var(--z-preview);
+    border: 0;
+    border-radius: 0;
   }
 
-  .phone {
-    width: min(100%, 360px);
-  }
-
-  .startButton {
-    max-width: none;
-    margin-left: 0;
+  .phoneToggle {
+    display: none;
   }
 }

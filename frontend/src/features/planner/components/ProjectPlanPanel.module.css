@@ -1,224 +1,64 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
+  height: 100%;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
-}
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
+  border-radius: var(--radius-lg);
 }
 
 .title {
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.statusDot {
-  width: 6px;
-  height: 6px;
-  background: var(--text-faint);
-  border-radius: var(--radius-full);
-}
-
-.status[data-status="ready_for_approval"] .statusDot,
-.status[data-status="approved"] .statusDot,
-.status[data-status="preview_ready"] .statusDot {
-  background: var(--success);
-}
-
-.status[data-status="generating"] .statusDot,
-.status[data-status="planning"] .statusDot {
-  background: var(--accent-text);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.status[data-status="needs_clarification"] .statusDot {
-  background: var(--text-muted);
-}
-
-.status[data-status="failed"] .statusDot {
-  background: var(--danger);
-}
-
-.lede {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.alert {
+/* The sheet scrolls; the approve button stays in view. */
+.plan {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-}
-
-.alertText {
-  color: var(--danger);
-  font-size: var(--text-sm);
-}
-
-.loading {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.loadingText {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.skeleton span {
-  height: 10px;
-  background: var(--surface-hover);
-  border-radius: var(--radius-sm);
-  animation: var(--keyframes-pulse) 1.4s var(--ease) infinite;
-}
-
-.skeleton span:nth-child(2) {
-  width: 85%;
-  animation-delay: -0.45s;
-}
-
-.skeleton span:nth-child(3) {
-  width: 62%;
-  animation-delay: -0.9s;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .actions {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--border);
-}
-
-.hint {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-}
-
-.generating {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.pulse {
-  width: 8px;
-  height: 8px;
-  background: var(--accent-text);
-  border-radius: var(--radius-full);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.approvalStatus {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.approvedNotice {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  background: var(--accent-soft);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-}
-
-.approvedDot {
   flex: none;
-  width: 8px;
-  height: 8px;
-  background: var(--success);
-  border-radius: var(--radius-full);
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--border);
 }
 
-.empty {
-  color: var(--text-muted);
+.error {
+  flex-basis: 100%;
+  color: var(--danger);
   font-size: var(--text-sm);
 }
 
-.plan {
+.more summary {
+  width: fit-content;
+  padding: var(--space-2) 0;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.moreContent {
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+  padding-top: var(--space-3);
 }
 
 .summary {
   font-size: var(--text-lg);
   line-height: var(--leading-normal);
   letter-spacing: -0.01em;
-}
-
-.facts {
-  display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.fact {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.fact dt {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.fact dd {
-  font-size: var(--text-sm);
 }
 
 .section {
@@ -235,7 +75,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-left: var(--space-4);
 }
 
 .groupTitle {
@@ -346,4 +185,18 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
+}
+
+@media (max-width: 899px) {
+  .panel {
+    height: auto;
+  }
+
+  .plan {
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .actions {
+    padding: var(--space-4);
+  }
 }

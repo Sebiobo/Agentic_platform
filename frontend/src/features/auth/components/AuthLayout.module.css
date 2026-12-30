@@ -1,114 +1,23 @@
-.page {
-  display: flex;
-  flex-wrap: wrap;
-  min-height: 100vh;
-  background: var(--surface);
-}
-
-.branding {
-  flex: 1 1 480px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-5);
-  padding: var(--space-8);
-  background: var(--surface-soft);
-  text-align: center;
-}
-
-.robot {
-  width: 120px;
-  height: 120px;
-}
-
-.wordmark {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  color: var(--accent-text);
-}
-
-.brandingTitle {
-  font-family: var(--font-display);
-  font-size: var(--text-auth-title);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-display);
-}
-
-.brandingText {
-  max-width: 420px;
-  color: var(--text-muted);
-  line-height: var(--leading-snug);
-}
-
-.formPane {
-  flex: 1 1 420px;
-  display: grid;
-  place-items: center;
-  padding: var(--space-7) var(--space-5);
-  background: var(--surface);
-}
-
-.inner {
-  width: 100%;
-  max-width: var(--auth-width);
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
-}
-
-.header {
+.title {
   margin-bottom: var(--space-6);
-  text-align: left;
-}
-
-.header h1 {
-  margin-bottom: var(--space-2);
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-chat-title);
   letter-spacing: var(--tracking-display);
-}
-
-.header p {
-  color: var(--text-muted);
-  font-size: var(--text-base);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
 }
 
 .footer {
   margin-top: var(--space-6);
   color: var(--text-muted);
   font-size: var(--text-sm);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 300ms both;
 }
 
 .footer a {
   color: var(--accent-text);
   font-weight: var(--weight-medium);
   text-underline-offset: 3px;
-  transition: color var(--duration-fast) var(--ease);
 }
 
 .footer a:hover {
-  color: var(--accent-text);
   text-decoration: underline;
-}
-
-@media (max-width: 899px) {
-  .branding,
-  .formPane {
-    flex-basis: 100%;
-  }
-
-  .branding {
-    padding: var(--space-6) var(--space-4);
-  }
-
-  .robot {
-    width: 72px;
-    height: 72px;
-  }
-
-  .formPane {
-    padding: var(--space-6) var(--space-4);
-  }
 }

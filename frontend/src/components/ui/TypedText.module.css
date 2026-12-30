@@ -1,0 +1,14 @@
+/* Zero net width, so the text does not move as the caret passes. */
+.caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.1em;
+  margin-right: -0.55em;
+  vertical-align: text-bottom;
+  background: var(--accent-text);
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
+}
+
+.pending {
+  opacity: 0;
+}

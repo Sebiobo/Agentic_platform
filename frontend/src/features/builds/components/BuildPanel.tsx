@@ -1,23 +1,24 @@
 import Button from "../../../components/ui/Button";
-import RobotMark from "../../../components/ui/RobotMark";
+import TerminalLine from "../../../components/ui/TerminalLine";
 import { usePlanner } from "../../planner/usePlanner";
-import type { BuildPhase, BuildStatus } from "../api";
+import type { BuildPhase } from "../api";
 import { useBuild } from "../useBuild";
 import styles from "./BuildPanel.module.css";
 
-const STATUS_LABELS: Record<BuildStatus, string> = {
-  queued: "Queued",
-  running: "Running",
-  succeeded: "Succeeded",
-  failed: "Failed",
-};
+const PHASES: { phase: BuildPhase; build: string; edit: string }[] = [
+  { phase: "generating", build: "writing your app", edit: "making your change" },
+  { phase: "building", build: "putting it together", edit: "putting it together" },
+  { phase: "reviewing", build: "checking and fixing", edit: "checking and fixing" },
+];
 
-const PHASE_LABELS: Record<BuildPhase, string> = {
-  generating: "Generating files…",
-  building: "Building…",
-  reviewing: "Checking and fixing…",
-};
+const REPLANNED_STATUSES = [
+  "planning",
+  "needs_clarification",
+  "ready_for_approval",
+  "approved",
+];
 
+/** Build progress and its next action, as terminal output. */
 export default function BuildPanel() {
   const { project } = usePlanner();
   const {
@@ -37,189 +38,91 @@ export default function BuildPanel() {
 
   if (!project) return null;
 
-  const isActive =
-    build?.status === "queued" || build?.status === "running";
-  const isFailedEdit = build?.kind === "edit" && build.status === "failed";
-  const activeLabel = build?.phase
-    ? PHASE_LABELS[build.phase]
-    : build
-      ? STATUS_LABELS[build.status]
-      : "";
+  const isEdit = build?.kind === "edit";
+  const isActive = build?.status === "queued" || build?.status === "running";
+  // An old failure no longer matters once the plan has been reworked.
+  const isReplanned =
+    !isEdit && !isActive && REPLANNED_STATUSES.includes(project.status);
+  const isFailed = build?.status === "failed" && !isReplanned;
+  const phaseIndex = PHASES.findIndex(({ phase }) => phase === build?.phase);
+  // A rejected edit request has no build of its own, only an instruction.
+  const failedEdit = editError
+    ? editInstruction
+    : isFailed && isEdit
+      ? (editInstruction ?? build.edit_instruction)
+      : null;
 
   return (
-    <section
-      className={styles.panel}
-      aria-labelledby="build-heading"
-      aria-busy={isLoadingBuild || isStarting || isActive}
-    >
-      <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <h2 id="build-heading" className={styles.title}>
-            Build
-          </h2>
-          {build && (
-            <span className={styles.status} data-status={build.status}>
-              <span className={styles.statusDot} aria-hidden="true" />
-              {STATUS_LABELS[build.status]}
-            </span>
-          )}
-        </div>
-        <p className={styles.lede}>
-          Runs on the backend after the plan is approved.
-        </p>
-      </header>
+    <div className={styles.output}>
+      <div className={styles.steps} role="status">
+        {isActive && phaseIndex === -1 && (
+          <TerminalLine tone="working">getting started</TerminalLine>
+        )}
+        {isActive &&
+          PHASES.slice(0, phaseIndex + 1).map((step, index) => (
+            <TerminalLine
+              key={step.phase}
+              tone={index < phaseIndex ? "done" : "working"}
+            >
+              {isEdit ? step.edit : step.build}
+            </TerminalLine>
+          ))}
+        {isActive && (
+          <TerminalLine tone="info">this can take a few minutes</TerminalLine>
+        )}
+        {build?.status === "succeeded" && !isStartingEdit && (
+          <TerminalLine tone="done">
+            {isEdit ? "change applied" : "your app is ready"}
+          </TerminalLine>
+        )}
+        {isStartingEdit && (
+          <TerminalLine tone="working">getting started</TerminalLine>
+        )}
+      </div>
 
-      {buildError && (
-        <div className={styles.alert} role="alert">
-          <p className={styles.alertText}>{buildError}</p>
-        </div>
-      )}
-
-      {editError && (
-        <div className={styles.alert} role="alert">
-          <p className={styles.alertText}>{editError}</p>
-          {editInstruction && !isActive && (
-            <div className={styles.actions}>
-              <Button
-                fullWidth
-                disabled={!canEdit || isStartingEdit}
-                onClick={() => void startEdit(editInstruction)}
-              >
-                {isStartingEdit ? "Starting edit…" : "Retry edit"}
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {isLoadingBuild && !build && (
-        <div className={styles.statusLine} role="status" aria-live="polite">
-          <span className={styles.pulse} aria-hidden="true" />
-          <span>Checking build status…</span>
-        </div>
-      )}
-
-      {build && isActive && (
+      {isFailed && !isStartingEdit && (
         <>
-          <div className={styles.statusLine} role="status" aria-live="polite">
-            <RobotMark size={48} className={styles.buildRobot} />
-            <span>{activeLabel}</span>
-            <span className={styles.bricks} aria-hidden="true">
-              <span />
-              <span />
-              <span />
-              <span />
-              <span />
-            </span>
-          </div>
-          <p className={styles.hint}>
-            Attempt {build.attempt}. It may take a few minutes — status
-            updates automatically.
-          </p>
-          <Button fullWidth disabled>
-            Build in progress…
-          </Button>
-        </>
-      )}
-
-      {build?.status === "succeeded" && (
-        <>
-          <div className={styles.successNotice} role="status">
-            <span className={styles.successDot} aria-hidden="true" />
-            <span>
-              Build succeeded (attempt {build.attempt}, build{" "}
-              <code className={styles.code}>{build.id.slice(0, 8)}</code>).
-              The generated files are on the backend host in{" "}
-              <code className={styles.code}>
-                workspace/{project.id}/
-              </code>
-              .
-            </span>
-          </div>
-        </>
-      )}
-
-      {build?.status === "failed" && (
-        <>
-          <div className={styles.alert} role="alert">
-            <p className={styles.alertTitle}>
-              {isFailedEdit
-                ? `Edit failed (attempt ${build.attempt})`
-                : `Build failed (attempt ${build.attempt})`}
-            </p>
-            {build.error_code && (
-              <p className={styles.alertText}>
-                Error code: <code className={styles.code}>{build.error_code}</code>
-              </p>
-            )}
-            {build.error_message ? (
-              <pre className={styles.errorDetail}>{build.error_message}</pre>
-            ) : (
-              <p className={styles.alertText}>
-                The build failed without an error message.
-              </p>
-            )}
-          </div>
-          {isFailedEdit ? (
-            <div className={styles.actions}>
-              <Button
-                fullWidth
-                disabled={!canEdit || isStartingEdit}
-                onClick={() =>
-                  void startEdit(
-                    editInstruction ?? build.edit_instruction ?? "",
-                  )
-                }
-              >
-                {isStartingEdit ? "Starting edit…" : "Retry edit"}
-              </Button>
-              <p className={styles.hint}>
-                Your previous preview is unchanged. Retrying applies the
-                same edit again — or describe a different one in chat.
-              </p>
-            </div>
-          ) : (
-            <div className={styles.actions}>
-              <Button
-                fullWidth
-                disabled={!canRetry || isStarting}
-                onClick={() => void startBuild()}
-              >
-                {isStarting ? "Starting build…" : "Retry build"}
-              </Button>
-              <p className={styles.hint}>
-                The approved plan stays unchanged — retrying starts a new
-                attempt from the same plan.
-              </p>
-            </div>
+          <TerminalLine tone="error">
+            {isEdit
+              ? "that change didn't work. your app is still as it was"
+              : "something went wrong while building your app"}
+          </TerminalLine>
+          {build.error_message && (
+            <details className={styles.details}>
+              <summary>Show details</summary>
+              <pre>{build.error_message}</pre>
+            </details>
           )}
         </>
       )}
+      {buildError && <TerminalLine tone="error">{buildError}</TerminalLine>}
+      {editError && <TerminalLine tone="error">{editError}</TerminalLine>}
 
-      {!build && !isLoadingBuild && (
-        <>
-          {project.status === "approved" ? (
-            <div className={styles.actions}>
-              <Button
-                fullWidth
-                disabled={!canStart}
-                onClick={() => void startBuild()}
-              >
-                {isStarting ? "Starting build…" : "Start build"}
-              </Button>
-              <p className={styles.hint}>
-                Generates the app from the approved plan and builds it. It may
-                take a few minutes.
-              </p>
-            </div>
-          ) : (
-            <p className={styles.empty}>
-              The build unlocks after the plan is approved. Approve the plan
-              above, then start the build here.
-            </p>
-          )}
-        </>
+      {failedEdit && !isActive && (
+        <Button
+          size="sm"
+          disabled={!canEdit}
+          onClick={() => void startEdit(failedEdit)}
+        >
+          Try again
+        </Button>
       )}
-    </section>
+      {isFailed && !isEdit && (
+        <Button
+          size="sm"
+          disabled={!canRetry}
+          onClick={() => void startBuild()}
+        >
+          {isStarting ? "Starting…" : "Try again"}
+        </Button>
+      )}
+      {project.status === "approved" &&
+        !isLoadingBuild &&
+        (!build || build.status === "failed") && (
+        <Button size="sm" disabled={!canStart} onClick={() => void startBuild()}>
+          {isStarting ? "Starting…" : "Build my app"}
+        </Button>
+      )}
+    </div>
   );
 }

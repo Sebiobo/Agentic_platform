@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-AGENTS.md (imported above) holds setup, commands, layout and code conventions. This file covers how the pieces work together. `PRODUCT.md` holds the design and copy constraints for UI work, notably: dark ground, one accent color, and no invented claims, stats or customers.
+AGENTS.md (imported above) holds setup, commands, layout and code conventions. This file covers how the pieces work together. For UI work, see "Frontend design" below.
 
 ## Runtime requirements
 
@@ -42,11 +42,23 @@ Builds are staged in `.attempts/<build_id>` and promoted to `<project_id>/` only
 - Import new models in `models/__init__.py`, or Alembic autogenerate won't see them.
 - Bump `BUILD_TEMPLATE_VERSION` in `services/build.py` when the scaffold changes. If LLM timeouts or retries change, revisit `_PROVIDER_CALL_SECONDS` there too.
 
+## Frontend design
+
+The product is called BuildAI. One terminal panel (`components/ui/Terminal.tsx`) runs through every screen and moves with a transform while the page color flips:
+
+- Light page, black terminal: home, sign-up, describing, planning and building. Dark page, white terminal: sign-in and an open preview.
+- `data-theme="dark"` in `styles/tokens.css` remaps the color tokens for everything inside a dark surface. Use the normal tokens in components; don't add dark variants per component.
+- Yellow is the only accent. Use `--accent-text`, not `--accent`, for text.
+- Copy is short and plain. Don't show build IDs, paths, Docker, server or provider wording; raw build errors go behind "Show details". No invented claims, stats, customers or progress.
+- Motion respects `prefers-reduced-motion`. Layouts must hold at 390px.
+
 ## Frontend state
+
+`AuthStage` is the layout route for `/`, `/signin` and `/signup`. It keeps the terminal mounted across them so it can slide (the `key="terminal"` in both returns matters), and renders the workspace at `/` only for signed-in users.
 
 The `/` route nests `ChatProvider` > `PlannerProvider` > `BuildProvider`, and each inner provider depends on the outer ones: the active conversation determines the project, which determines the build and preview.
 
-- `BuildProvider` polls the latest build every 2 seconds while it is queued or running. Preview state is not polled.
+- `BuildProvider` polls the latest build every 2 seconds while it is queued or running. Preview state is not polled. `PublicPage` starts the preview itself only when a first build finishes while the user is watching.
 - Async handlers use ref tokens (`loadTokenRef` and similar) to discard responses that arrive after the project changed. Keep this pattern when adding requests.
 - TypeScript API types in `features/*/api.ts` and `features/chat/context.ts` are handwritten copies of the backend schemas; change both sides together.
 - `BuildProvider` matches on backend 409 `detail` text ("active build", "no plan"), so rewording those messages changes the UI.

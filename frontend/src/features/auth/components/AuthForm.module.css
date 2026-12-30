@@ -4,7 +4,28 @@
   gap: var(--space-4);
 }
 
-.error {
+/* Fields arrive one after another; they can be used straight away. */
+.form > * {
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+}
+
+.form > :nth-child(1) {
+  animation-delay: 60ms;
+}
+
+.form > :nth-child(2) {
+  animation-delay: 120ms;
+}
+
+.form > :nth-child(3) {
+  animation-delay: 180ms;
+}
+
+.form > :nth-child(n + 4) {
+  animation-delay: 240ms;
+}
+
+.form > .error {
   padding: var(--space-3) var(--space-4);
   color: var(--danger);
   background: var(--danger-bg);
@@ -12,6 +33,7 @@
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
   animation: appear-from-above var(--duration-base) var(--ease) both;
+  animation-delay: 0ms;
 }
 
 @keyframes appear-from-above {

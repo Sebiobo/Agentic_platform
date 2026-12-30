@@ -1,224 +1,44 @@
-.panel {
+.output {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) 80ms both;
-}
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
-.title {
-  font-size: var(--text-lg);
-}
-
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
-.statusDot {
-  width: 6px;
-  height: 6px;
-  background: var(--text-muted);
-  border-radius: var(--radius-full);
-}
-
-.status[data-status="running"] .statusDot {
-  background: var(--accent-text);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.status[data-status="succeeded"] .statusDot {
-  background: var(--success);
-}
-
-.status[data-status="failed"] .statusDot {
-  background: var(--danger);
-}
-
-.lede {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.alert {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
-}
-
-.alertTitle {
-  color: var(--danger);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.alertText {
-  color: var(--danger);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
-
-.alertNote {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-}
-
-.errorDetail {
-  max-height: calc(var(--space-8) * 3);
-  overflow-y: auto;
-  margin: 0;
-  color: var(--danger);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.statusLine {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.pulse {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  background: var(--accent-text);
-  border-radius: var(--radius-full);
-  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
-}
-
-.hint {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  line-height: var(--leading-normal);
-}
-
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.successNotice {
-  display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  color: var(--text);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-  background: var(--surface-hover);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
 }
 
-.successDot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: var(--space-1);
-  background: var(--success);
-  border-radius: var(--radius-full);
+.output:empty {
+  display: none;
 }
 
-.code {
-  padding: 0 var(--space-1);
-  color: var(--code-text);
-  background: var(--code-bg);
-  border: 1px solid var(--code-border);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
-.buildRobot {
-  flex: none;
+.steps:empty {
+  display: none;
 }
 
-.bricks {
-  display: inline-flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.bricks span {
-  width: 22px;
-  height: 14px;
-  background: var(--accent);
-  border-radius: 3px;
-  animation: brick-load 0.45s ease both;
-}
-
-.bricks span:nth-child(1) {
-  animation-delay: 0s;
-}
-
-.bricks span:nth-child(2) {
-  animation-delay: 0.3s;
-}
-
-.bricks span:nth-child(3) {
-  animation-delay: 0.6s;
-}
-
-.bricks span:nth-child(4) {
-  animation-delay: 0.9s;
-}
-
-.bricks span:nth-child(5) {
-  animation-delay: 1.2s;
-}
-
-@keyframes brick-load {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.empty {
+.details {
+  width: 100%;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  line-height: var(--leading-normal);
+}
+
+.details summary {
+  width: fit-content;
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+
+.details pre {
+  max-height: 240px;
+  padding: var(--space-3);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }

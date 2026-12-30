@@ -1,0 +1,63 @@
+.intro {
+  position: relative;
+  width: 100%;
+}
+
+/* Same height for every script, so the panel does not jump between them. */
+@media (min-width: 900px) {
+  .panel {
+    min-height: 290px;
+  }
+}
+
+.output {
+  margin-top: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 2ch 9ch minmax(0, 1fr);
+  padding: var(--space-1) 0;
+}
+
+.mark {
+  color: var(--accent-text);
+}
+
+/* Lines without a label use the label's column too. */
+.mark + .text {
+  grid-column: 2 / -1;
+}
+
+.status {
+  min-height: calc(1lh + 2 * var(--space-1));
+}
+
+.label {
+  color: var(--text-muted);
+}
+
+.pending {
+  opacity: 0;
+}
+
+.actions {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  transition: opacity var(--duration-slow) var(--ease);
+}
+
+/* Still focusable; clicks fall through so an unseen link is never followed. */
+.actionsPending {
+  opacity: 0;
+  pointer-events: none;
+}

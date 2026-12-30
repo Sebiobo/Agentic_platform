@@ -22,7 +22,7 @@ src/
   lib/           shared infrastructure (API client, token storage)
   components/
     ui/          generic building blocks (Button, ButtonLink, icons)
-    layout/      app shell pieces (Sidebar)
+    layout/      app shell pieces (FloatingMenu)
   features/
     auth/        session, API calls, protected routes, auth forms
     chat/        prompt box (conversations will live here)

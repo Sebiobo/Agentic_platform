@@ -1,0 +1,22 @@
+.line {
+  display: grid;
+  grid-template-columns: 2ch minmax(0, 1fr);
+  animation: var(--keyframes-appear) var(--duration-slow) var(--ease) both;
+}
+
+.mark {
+  color: var(--accent-text);
+}
+
+.line[data-tone="working"] .mark {
+  animation: var(--keyframes-pulse) var(--duration-pulse) var(--ease) infinite;
+}
+
+.line[data-tone="error"],
+.line[data-tone="error"] .mark {
+  color: var(--danger);
+}
+
+.text {
+  overflow-wrap: anywhere;
+}

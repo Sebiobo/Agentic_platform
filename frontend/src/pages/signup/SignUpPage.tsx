@@ -5,10 +5,12 @@ import { register } from "../../features/auth/api";
 import AuthField from "../../features/auth/components/AuthField";
 import AuthForm from "../../features/auth/components/AuthForm";
 import AuthLayout from "../../features/auth/components/AuthLayout";
+import { useAuthStage } from "../../features/auth/useAuthStage";
 import styles from "./SignUpPage.module.css";
 
 export default function SignUpPage() {
   const navigate = useNavigate();
+  const { report } = useAuthStage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,14 +24,17 @@ export default function SignUpPage() {
 
     if (password !== confirmPassword) {
       setError("Passwords do not match");
+      report("error", "that didn't work, check the form");
       return;
     }
 
     setLoading(true);
+    report("pending", "creating your account…");
     try {
       await register({ email, password, name: name.trim() || undefined });
-      navigate("/signin");
+      navigate("/signin", { state: { accountCreated: true } });
     } catch (err) {
+      report("error", "that didn't work, check the form");
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
@@ -39,7 +44,6 @@ export default function SignUpPage() {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle=""
       footer={
         <>
           Already have an account? <Link to="/signin">Sign in</Link>

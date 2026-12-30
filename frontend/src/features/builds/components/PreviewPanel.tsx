@@ -1,23 +1,25 @@
+import { useState } from "react";
 import Button from "../../../components/ui/Button";
-import RobotMark from "../../../components/ui/RobotMark";
 import {
   CloseIcon,
   ExternalLinkIcon,
+  PhoneIcon,
   StopIcon,
 } from "../../../components/ui/icons";
 import { useBuild } from "../useBuild";
 import styles from "./PreviewPanel.module.css";
 
 type PreviewPanelProps = {
-  open: boolean;
+  title: string;
   onClose: () => void;
 };
 
-export default function PreviewPanel({ open, onClose }: PreviewPanelProps) {
+/** The generated app in a browser window. */
+export default function PreviewPanel({ title, onClose }: PreviewPanelProps) {
+  const [phoneWidth, setPhoneWidth] = useState(false);
   const {
     lastGoodBuild,
     isEditing,
-    editInstruction,
     preview,
     isLoadingPreview,
     isStartingPreview,
@@ -28,161 +30,92 @@ export default function PreviewPanel({ open, onClose }: PreviewPanelProps) {
     stopPreview,
   } = useBuild();
 
-  // Keyed on the last good build so the panel (and the old preview)
+  // Keyed on the last good build so the window (and the old preview)
   // survives a running or failed edit.
-  if (!open || !lastGoodBuild) return null;
+  if (!lastGoodBuild) return null;
 
-  const isRunning = preview?.state === "running" && Boolean(preview.url);
-  const isBusy =
-    isEditing || isLoadingPreview || isStartingPreview || isStoppingPreview;
-
-  const statusLabel = isEditing
-    ? "Applying your edit…"
-    : isRunning && preview.url
-      ? `Running · ${preview.url}`
-      : isStartingPreview
-        ? "Starting preview…"
-        : isLoadingPreview
-          ? "Checking preview status…"
-          : previewError
-            ? "Preview unavailable"
-            : "sandbox · generated app";
+  const url = preview?.state === "running" ? preview.url : null;
+  const isWaiting = isStartingPreview || isLoadingPreview;
 
   return (
-    <section
-      className={styles.panel}
-      aria-labelledby="preview-heading"
-      aria-busy={isBusy}
-    >
-      <header className={styles.head}>
-        <div className={styles.headRow}>
-          <h2 id="preview-heading" className={styles.title}>
-            Preview
-          </h2>
-          <button
-            type="button"
-            className={styles.closeButton}
-            onClick={onClose}
-            aria-label="Close preview"
-          >
-            <CloseIcon />
-          </button>
-        </div>
-        <p
-          className={styles.status}
-          title={isRunning && preview.url ? preview.url : undefined}
-        >
-          <span
-            className={styles.statusDot}
-            data-state={
-              isRunning
-                ? "running"
-                : isBusy
-                  ? "busy"
-                  : previewError
-                    ? "error"
-                    : "idle"
-            }
-            aria-hidden="true"
-          />
-          <span className={styles.statusText}>{statusLabel}</span>
-        </p>
-        {isRunning && preview.url && (
-          <div className={styles.headActions}>
+    <section className={styles.window} aria-label="Your app" aria-busy={isWaiting}>
+      <header className={styles.bar}>
+        <span className={styles.address}>{title}</span>
+        {url && (
+          <>
+            <button
+              type="button"
+              className={`${styles.tool} ${styles.phoneToggle}`}
+              aria-label="Phone width"
+              title="Phone width"
+              aria-pressed={phoneWidth}
+              onClick={() => setPhoneWidth((current) => !current)}
+            >
+              <PhoneIcon />
+            </button>
             <a
-              className={styles.openLink}
-              href={preview.url}
+              className={styles.tool}
+              href={url}
               target="_blank"
               rel="noreferrer"
+              aria-label="Open in a new tab"
+              title="Open in a new tab"
             >
               <ExternalLinkIcon />
-              Open in browser
             </a>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={styles.stopButton}
+            <button
+              type="button"
+              className={styles.tool}
+              aria-label="Stop preview"
+              title="Stop preview"
               disabled={isStoppingPreview}
               onClick={() => void stopPreview()}
             >
               <StopIcon />
-              {isStoppingPreview ? "Stopping preview…" : "Stop preview"}
-            </Button>
-          </div>
+            </button>
+          </>
         )}
+        <button
+          type="button"
+          className={styles.tool}
+          aria-label="Close preview"
+          title="Close preview"
+          onClick={onClose}
+        >
+          <CloseIcon />
+        </button>
       </header>
 
       {previewError && (
-        <div className={styles.alert} role="alert">
-          <p className={styles.alertText}>{previewError}</p>
-        </div>
+        <p className={styles.error} role="alert">
+          {previewError}
+        </p>
       )}
 
       <div className={styles.body}>
-        <div className={styles.phone}>
-          <div className={styles.phoneScreen}>
-            <div className={styles.phoneBar} aria-hidden="true">
-              <span className={styles.notch} />
-            </div>
-            {isRunning && preview.url ? (
-              <>
-                <iframe
-                  key={preview.image_tag ?? lastGoodBuild.id}
-                  src={preview.url}
-                  title="Generated app preview"
-                  className={styles.frame}
-                />
-                {isEditing && (
-                  <div
-                    className={styles.editingOverlay}
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <span className={styles.pulse} aria-hidden="true" />
-                    <p className={styles.stateText}>
-                      Applying your edit
-                      {editInstruction ? `: ${editInstruction}` : ""}…
-                    </p>
-                  </div>
-                )}
-              </>
-            ) : isStartingPreview ? (
-              <div className={styles.stateBox} role="status" aria-live="polite">
-                <span className={styles.pulse} aria-hidden="true" />
-                <p className={styles.stateText}>Starting preview…</p>
-              </div>
-            ) : isLoadingPreview ? (
-              <div className={styles.stateBox} role="status" aria-live="polite">
-                <span className={styles.pulse} aria-hidden="true" />
-                <p className={styles.stateText}>Checking preview status…</p>
-              </div>
-            ) : (
-              <div className={styles.stateBox}>
-                <RobotMark size={56} className={styles.stateRobot} />
-                <p className={styles.empty}>
-                  Start the generated app in an isolated preview container.
-                </p>
-              </div>
+        {url ? (
+          <iframe
+            key={preview?.image_tag ?? lastGoodBuild.id}
+            src={url}
+            title="Your app"
+            className={`${styles.frame} ${phoneWidth ? styles.framePhone : ""}`}
+          />
+        ) : (
+          <div className={styles.empty} role="status">
+            <p>{isWaiting ? "Opening your app…" : "Your app is ready."}</p>
+            {!isWaiting && (
+              <Button disabled={!canPreview} onClick={() => void startPreview()}>
+                Open my app
+              </Button>
             )}
           </div>
-        </div>
-      </div>
-
-      {!isRunning && (
-        <div className={styles.footer}>
-          <p className={styles.hint}>
-            The first start builds the preview image and may take a few
-            minutes.
+        )}
+        {url && isEditing && (
+          <p className={styles.updating} role="status">
+            Applying your change…
           </p>
-          <Button
-            className={styles.startButton}
-            disabled={!canPreview || isLoadingPreview}
-            onClick={() => void startPreview()}
-          >
-            {isStartingPreview ? "Starting preview…" : "Start preview"}
-          </Button>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

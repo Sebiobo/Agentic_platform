@@ -101,8 +101,8 @@ function describePreviewStartError(error: unknown): string {
         error.message || "Preview is available after a successful build."
       );
     }
-    if (error.status === 503) {
-      return "Docker is not running on the backend host.";
+    if (error.status >= 500) {
+      return "Your app can't be opened right now. Try again in a moment.";
     }
     return error.message;
   }
@@ -116,8 +116,8 @@ function describePreviewStopError(error: unknown): string {
     if (error.status === 404) {
       return "This project could not be found. Refresh the page and try again.";
     }
-    if (error.status === 503) {
-      return "Docker is not running on the backend host.";
+    if (error.status >= 500) {
+      return "The preview can't be stopped right now. Try again in a moment.";
     }
     return error.message;
   }

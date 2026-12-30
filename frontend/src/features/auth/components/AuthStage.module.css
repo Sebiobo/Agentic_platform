@@ -1,0 +1,86 @@
+.stage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--space-10) 0;
+  overflow-x: clip;
+  background: var(--bg);
+  transition: background-color var(--duration-stage) var(--ease);
+}
+
+/* Heading for screen readers; the terminal is the visible opening. */
+.homeTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Always centred in the grid and moved with a transform, so it can slide.
+   Its width fits half the page, where it lands beside a form. */
+.terminal {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(600px, calc(50vw - var(--space-8)));
+  transition: transform var(--duration-stage) var(--ease);
+}
+
+.pane {
+  grid-row: 1;
+  justify-self: center;
+  width: 100%;
+  max-width: calc(var(--auth-width) + 2 * var(--space-5));
+  padding: 0 var(--space-5);
+  color: var(--text);
+}
+
+.signIn {
+  background: var(--code-bg);
+}
+
+.signIn .terminal {
+  transform: translateX(-25vw);
+}
+
+.signUp .terminal {
+  transform: translateX(25vw);
+}
+
+.signUp .pane {
+  grid-column: 1;
+}
+
+.signIn .pane {
+  grid-column: 2;
+}
+
+@media (max-width: 899px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    align-content: center;
+    padding: var(--space-6) var(--space-4) var(--space-10);
+  }
+
+  .terminal {
+    width: 100%;
+    max-width: 600px;
+  }
+
+  .signIn .terminal,
+  .signUp .terminal {
+    transform: none;
+  }
+
+  .signIn .pane,
+  .signUp .pane {
+    grid-row: 2;
+    grid-column: 1;
+    padding: 0;
+    max-width: var(--auth-width);
+  }
+}

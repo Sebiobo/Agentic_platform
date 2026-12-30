@@ -6,12 +6,16 @@ import AuthField from "../../features/auth/components/AuthField";
 import AuthForm from "../../features/auth/components/AuthForm";
 import AuthLayout from "../../features/auth/components/AuthLayout";
 import { useAuth } from "../../features/auth/useAuth";
+import { useAuthStage } from "../../features/auth/useAuthStage";
 import { saveToken } from "../../lib/token";
-import styles from "./SignInPage.module.css";
+
+// Long enough to read the terminal's success line before leaving.
+const SUCCESS_PAUSE_MS = 600;
 
 export default function SignInPage() {
   const navigate = useNavigate();
   const { refreshUser } = useAuth();
+  const { report } = useAuthStage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -21,12 +25,16 @@ export default function SignInPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    report("pending", "checking your account…");
     try {
       const { access_token } = await login(email, password);
       saveToken(access_token);
       await refreshUser();
-      navigate("/");
+      report("success", "you're in");
+      await new Promise((resolve) => setTimeout(resolve, SUCCESS_PAUSE_MS));
+      navigate("/", { state: { fromSignIn: true } });
     } catch (err) {
+      report("error", "that didn't work, check the form");
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
@@ -36,7 +44,6 @@ export default function SignInPage() {
   return (
     <AuthLayout
       title="Sign in"
-      subtitle=""
       footer={
         <>
           Don&apos;t have an account? <Link to="/signup">Create one</Link>
@@ -64,11 +71,6 @@ export default function SignInPage() {
         <AuthField
           id="password"
           label="Password"
-          labelAside={
-            <Link to="/forgot-password" className={styles.forgot}>
-              Forgot password?
-            </Link>
-          }
           type="password"
           placeholder="Your password"
           autoComplete="current-password"
