@@ -1,4 +1,3 @@
-import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -14,16 +13,12 @@ from config import settings
 from db.session import async_session
 from services.build import recover_after_restart
 
-logger = logging.getLogger(__name__)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    try:
-        async with async_session() as db:
-            await recover_after_restart(db)
-    except Exception:
-        logger.exception("startup build recovery failed; continuing")
+    # Let a failure stop startup: running on would leave orphaned builds stuck.
+    async with async_session() as db:
+        await recover_after_restart(db)
     yield
 
 
