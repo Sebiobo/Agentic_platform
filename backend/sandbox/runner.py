@@ -8,7 +8,9 @@ generated app in a throwaway container published on loopback only.
 import asyncio
 import json
 import logging
+import os
 import shutil
+import signal
 import subprocess
 import urllib.error
 import urllib.request
@@ -130,6 +132,45 @@ def _is_docker_unavailable(output: str) -> bool:
     return any(marker in lowered for marker in _DOCKER_UNAVAILABLE_MARKERS)
 
 
+def _kill_tree(process: subprocess.Popen[str]) -> None:
+    """Kill a process and its children (docker starts buildx as a child).
+
+    Killing only the parent leaves children holding the output pipes, which
+    blocks the caller until they exit on their own.
+    """
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+            capture_output=True,
+            check=False,
+        )
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def _run_limited(args: list[str], cwd: Path, timeout: float) -> tuple[int | None, str]:
+    """Run a command; the exit code is ``None`` when it hit the time limit."""
+    process = subprocess.Popen(
+        args,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        start_new_session=os.name != "nt",
+    )
+    exit_code: int | None
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+        exit_code = process.returncode
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)
+        stdout, stderr = process.communicate()
+        exit_code = None
+    return exit_code, "\n".join(part for part in (stdout, stderr) if part)
+
+
 # Sync subprocess in a thread: Windows' Selector loop rejects asyncio subprocess transports.
 def _run_docker_sync(
     args: list[str], cwd: Path | None = None, timeout: int = 30
@@ -138,33 +179,18 @@ def _run_docker_sync(
     if docker is None:
         raise DockerNotAvailableError("Docker executable was not found on PATH")
     try:
-        result = subprocess.run(
-            [docker, *args],
-            cwd=cwd or BACKEND_DIR,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
+        exit_code, output = _run_limited([docker, *args], cwd or BACKEND_DIR, timeout)
     except FileNotFoundError as exc:
         raise DockerNotAvailableError(
             "Docker executable was not found on PATH"
         ) from exc
-    except subprocess.TimeoutExpired as exc:
+    if exit_code is None:
         message = f"Docker command timed out after {timeout}s: docker {' '.join(args)}"
-        partial = "\n".join(
-            part.decode("utf-8", errors="replace") if isinstance(part, bytes) else part
-            for part in (exc.stdout, exc.stderr)
-            if part
-        )
-        detail = _truncate(partial)
-        raise SandboxError(f"{message}\n{detail}" if detail else message) from exc
-    output = "\n".join(part for part in (result.stdout, result.stderr) if part)
+        detail = _truncate(output)
+        raise SandboxError(f"{message}\n{detail}" if detail else message)
     if _is_docker_unavailable(output):
         raise DockerNotAvailableError("Docker daemon is not running")
-    return result.returncode == 0, output
+    return exit_code == 0, output
 
 
 async def _run_docker(
