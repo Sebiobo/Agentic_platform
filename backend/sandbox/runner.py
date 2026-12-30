@@ -79,9 +79,7 @@ def _workspace_for(project_id: UUID, build_id: UUID | None = None) -> Path:
     for candidate in candidates:
         workspace = (root / str(candidate)).resolve()
         if workspace.parent != root:
-            raise PreviewNotReadyError(
-                "Preview workspace is outside the builds root"
-            )
+            raise PreviewNotReadyError("Preview workspace is outside the builds root")
         if workspace.is_dir() and (workspace / "package.json").is_file():
             return workspace
     raise PreviewNotReadyError(
@@ -157,9 +155,7 @@ def _run_docker_sync(
     except subprocess.TimeoutExpired as exc:
         message = f"Docker command timed out after {timeout}s: docker {' '.join(args)}"
         partial = "\n".join(
-            part.decode("utf-8", errors="replace")
-            if isinstance(part, bytes)
-            else part
+            part.decode("utf-8", errors="replace") if isinstance(part, bytes) else part
             for part in (exc.stdout, exc.stderr)
             if part
         )
@@ -191,9 +187,7 @@ async def _inspect_container(container_name: str) -> dict | None:
 
 
 def _preview_url(info: dict) -> str | None:
-    ports = (
-        info.get("NetworkSettings", {}).get("Ports", {}).get("8080/tcp") or []
-    )
+    ports = info.get("NetworkSettings", {}).get("Ports", {}).get("8080/tcp") or []
     if not ports or not isinstance(ports[0], dict):
         return None
     host_port = ports[0].get("HostPort")
@@ -273,20 +267,17 @@ async def _wait_until_ready(
         pass
     logs = await _container_logs_tail(container_name)
     detail = (
-        f"Preview did not become ready within "
-        f"{settings.SANDBOX_START_TIMEOUT_SECONDS}s"
+        f"Preview did not become ready within {settings.SANDBOX_START_TIMEOUT_SECONDS}s"
     )
     raise PreviewStartError(f"{detail}\n{logs}".strip() if logs else detail)
 
 
-async def _ensure_image(
-    project_id: UUID, attempt: int, workspace: Path
-) -> str:
+async def _ensure_image(project_id: UUID, attempt: int, workspace: Path) -> str:
     image_tag = _image_tag(project_id, attempt)
     ok, _output = await _run_docker(["image", "inspect", image_tag])
     if ok:
         return image_tag
-    _prepare_build_context(workspace)
+    await asyncio.to_thread(_prepare_build_context, workspace)
     ok, output = await _run_docker(
         [
             "build",
@@ -319,12 +310,10 @@ async def start_preview(
     # Idempotent only when the running container already serves this
     # attempt; a stale (previous-attempt) container falls through and is
     # replaced below, so an edited app actually goes live.
-    if _running_image_matches(
-        await _inspect_container(container_name), image_tag
-    ):
+    if _running_image_matches(await _inspect_container(container_name), image_tag):
         return await get_preview_state(project_id, attempt)
 
-    workspace = _workspace_for(project_id, build_id)
+    workspace = await asyncio.to_thread(_workspace_for, project_id, build_id)
     image_tag = await _ensure_image(project_id, attempt, workspace)
 
     if await _inspect_container(container_name) is not None:
@@ -348,6 +337,11 @@ async def start_preview(
             CPUS,
             "--pids-limit",
             str(PIDS_LIMIT),
+            # shortcut: --read-only + tmpfs /tmp not enabled; nginx-unprivileged
+            # temp paths unverified without a Docker run. Enable after a
+            # preview smoke test.
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
             image_tag,
         ]
     )

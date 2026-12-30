@@ -23,9 +23,10 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    subject = decode_access_token(token)
-    if subject is None:
+    decoded = decode_access_token(token)
+    if decoded is None:
         raise credentials_exception
+    subject, token_version = decoded
 
     try:
         user_id = UUID(subject)
@@ -33,7 +34,7 @@ async def get_current_user(
         raise credentials_exception from None
 
     user = await get_user_by_id(db, user_id)
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise credentials_exception
 
     return user

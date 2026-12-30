@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ProjectStatus = Literal[
     "planning",
@@ -40,7 +40,16 @@ class ProjectPlan(BaseModel):
 
 
 class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     initial_prompt: str = Field(min_length=1, max_length=20000)
+
+    @field_validator("initial_prompt")
+    @classmethod
+    def validate_initial_prompt(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Initial prompt cannot be empty or whitespace.")
+        return value
 
 
 class ProjectRead(BaseModel):
@@ -52,5 +61,3 @@ class ProjectRead(BaseModel):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
-
-    

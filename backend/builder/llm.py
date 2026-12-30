@@ -3,8 +3,8 @@
 Talks to Groq (OpenAI-compatible) when configured, falling back to the
 same Gemini provider as the planner (see ``services.llm``) but asking
 for concrete application files instead of a plan, using its own
-``MODEL`` below. The planner module is untouched; only its endpoint
-constant is reused.
+``MODEL`` below. Provider-response text extraction helpers are shared
+with the planner module (``services.llm``).
 """
 
 import asyncio
@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from config import settings
 from schemas.project import ProjectPlan
-from services.llm import ENDPOINT
+from services.llm import ENDPOINT, extract_text, strip_code_fences
 
 # Antigravity-supported balanced model; builder-only (planner keeps its own model).
 MODEL = "gemini-3.8-flash"
@@ -48,7 +48,7 @@ SYSTEM_INSTRUCTION = (
     "dependencies; never import packages that are not installed. Tailwind "
     "CSS v4 is installed build-time only through the Vite plugin: Tailwind "
     "utility classes in JSX are expected and available, and src/index.css "
-    "must begin with @import \"tailwindcss\"; (custom CSS may follow it). "
+    'must begin with @import "tailwindcss"; (custom CSS may follow it). '
     "The delete array lists existing files removed by this request (empty "
     "unless an edit removes files); never list a file also in files, and "
     "never delete index.html or src/main.tsx. The project compiles with "
@@ -128,9 +128,7 @@ class GeneratedFiles(BaseModel):
     files: list[GeneratedFile] = Field(
         default_factory=list, max_length=MAX_GENERATED_FILES
     )
-    delete: list[str] = Field(
-        default_factory=list, max_length=MAX_GENERATED_FILES
-    )
+    delete: list[str] = Field(default_factory=list, max_length=MAX_GENERATED_FILES)
 
 
 class BuilderLLMError(Exception):
@@ -153,33 +151,6 @@ class BuilderLLMUnavailable(BuilderLLMError):
 
 class BuilderLLMInvalidOutput(BuilderLLMError):
     code = "llm_invalid_output"
-
-
-def _extract_text(body: dict[str, Any]) -> str | None:
-    candidates = body.get("candidates")
-    if not isinstance(candidates, list) or not candidates:
-        return None
-
-    first = candidates[0]
-    if not isinstance(first, dict):
-        return None
-
-    content = first.get("content")
-    if not isinstance(content, dict):
-        return None
-
-    parts = content.get("parts")
-    if not isinstance(parts, list):
-        return None
-
-    chunks = [
-        part["text"]
-        for part in parts
-        if isinstance(part, dict) and isinstance(part.get("text"), str)
-    ]
-    if not chunks:
-        return None
-    return "".join(chunks)
 
 
 def _finish_reason(body: dict[str, Any]) -> str | None:
@@ -271,19 +242,6 @@ def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
     return RETRY_BASE_DELAY_SECONDS * (2**attempt)
 
 
-def _strip_code_fences(text: str) -> str:
-    cleaned = text.strip()
-    if not cleaned.startswith("```"):
-        return cleaned
-
-    cleaned = cleaned[3:]
-    if cleaned[:4].lower() == "json":
-        cleaned = cleaned[4:]
-    cleaned = cleaned.strip()
-    cleaned = cleaned.removesuffix("```")
-    return cleaned.strip()
-
-
 async def _request_files_gemini(user_text: str) -> GeneratedFiles:
     api_key = settings.GEMINI_API_KEY
     if not api_key:
@@ -324,8 +282,7 @@ async def _request_files_gemini(user_text: str) -> GeneratedFiles:
         if not response.is_success:
             detail = _provider_error_message(response)
             message = (
-                f"The builder provider returned status "
-                f"{response.status_code}: {detail}"
+                f"The builder provider returned status {response.status_code}: {detail}"
                 if detail
                 else f"The builder provider returned status {response.status_code}"
             )
@@ -346,7 +303,7 @@ async def _request_files_gemini(user_text: str) -> GeneratedFiles:
                 "The builder provider returned no usable response"
             )
 
-        text = _extract_text(body)
+        text = extract_text(body)
         if text is None:
             finish_reason = _finish_reason(body)
             raise BuilderLLMUnavailable(
@@ -357,7 +314,7 @@ async def _request_files_gemini(user_text: str) -> GeneratedFiles:
             )
 
         try:
-            return GeneratedFiles.model_validate_json(_strip_code_fences(text))
+            return GeneratedFiles.model_validate_json(strip_code_fences(text))
         except ValidationError as exc:
             raise BuilderLLMInvalidOutput(
                 "The builder produced invalid file output"
@@ -381,8 +338,7 @@ async def _request_files_groq(user_text: str) -> GeneratedFiles:
             {
                 "role": "system",
                 "content": (
-                    SYSTEM_INSTRUCTION
-                    + " Reply with exactly one JSON object of shape "
+                    SYSTEM_INSTRUCTION + " Reply with exactly one JSON object of shape "
                     '{"files":[{"path":"src/...","content":"..."}],'
                     '"delete":[]}'
                     " and no prose or markdown."
@@ -433,8 +389,7 @@ async def _request_files_groq(user_text: str) -> GeneratedFiles:
         if not response.is_success:
             detail = _provider_error_message(response)
             message = (
-                f"The builder provider returned status "
-                f"{response.status_code}: {detail}"
+                f"The builder provider returned status {response.status_code}: {detail}"
                 if detail
                 else f"The builder provider returned status {response.status_code}"
             )
@@ -466,7 +421,7 @@ async def _request_files_groq(user_text: str) -> GeneratedFiles:
             )
 
         try:
-            return GeneratedFiles.model_validate_json(_strip_code_fences(text))
+            return GeneratedFiles.model_validate_json(strip_code_fences(text))
         except ValidationError as exc:
             raise BuilderLLMInvalidOutput(
                 "The builder produced invalid file output"

@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, HTTPException, status
 
 from api.deps import CurrentUser, DbSession
-from builder import run_build
+from core.rate_limit import build_limiter
 from schemas.build import BuildEditCreate, BuildRead
 from services.build import (
     ActiveBuildExistsError,
@@ -17,6 +17,7 @@ from services.build import (
     get_build,
     get_latest_build,
     get_latest_succeeded_build,
+    schedule_build_run,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["builds"])
@@ -33,9 +34,10 @@ async def create_project_build(
     db: DbSession,
     current_user: CurrentUser,
 ) -> BuildRead:
+    build_limiter.check(str(current_user.id))
     try:
         build = await create_build(db, current_user.id, project_id)
-        background_tasks.add_task(run_build, build.id)
+        background_tasks.add_task(schedule_build_run, build.id)
         return build
     except BuildProjectNotFoundError:
         raise HTTPException(
@@ -71,11 +73,12 @@ async def create_project_edit(
     db: DbSession,
     current_user: CurrentUser,
 ) -> BuildRead:
+    build_limiter.check(str(current_user.id))
     try:
         build = await create_edit_build(
             db, current_user.id, project_id, payload.instruction
         )
-        background_tasks.add_task(run_build, build.id)
+        background_tasks.add_task(schedule_build_run, build.id)
         return build
     except BuildProjectNotFoundError:
         raise HTTPException(

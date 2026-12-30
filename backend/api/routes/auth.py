@@ -1,17 +1,26 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import get_current_user
+from api.deps import CurrentUser, DbSession
+from core.rate_limit import login_limiter, register_limiter
 from core.security import create_access_token
-from db.session import get_db
 from schemas.token import Token
 from schemas.user import UserCreate, UserRead
-from services.user import authenticate_user, create_user, get_user_by_email
+from services.user import (
+    EmailAlreadyRegisteredError,
+    authenticate_user,
+    create_user,
+    get_user_by_email,
+    revoke_user_tokens,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 @router.post(
@@ -21,22 +30,32 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 )
 async def register(
     user_in: UserCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
+    request: Request,
+    db: DbSession,
+) -> UserRead:
+    register_limiter.check(_client_ip(request))
     existing_user = await get_user_by_email(db, user_in.email)
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Email already registered",
         )
-    return await create_user(db, user_in)
+    try:
+        return await create_user(db, user_in)
+    except EmailAlreadyRegisteredError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        ) from None
 
 
 @router.post("/login", response_model=Token)
 async def login(
+    request: Request,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-):
+    db: DbSession,
+) -> Token:
+    login_limiter.check(_client_ip(request))
     user = await authenticate_user(db, form_data.username, form_data.password)
     if user is None:
         raise HTTPException(
@@ -44,9 +63,15 @@ async def login(
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return Token(access_token=create_access_token(user.id))
+    return Token(access_token=create_access_token(user.id, user.token_version))
 
 
 @router.get("/me", response_model=UserRead)
-async def read_me(current_user: Annotated[UserRead, Depends(get_current_user)]):
+async def read_me(current_user: CurrentUser) -> UserRead:
     return current_user
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(db: DbSession, current_user: CurrentUser) -> Response:
+    await revoke_user_tokens(db, current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

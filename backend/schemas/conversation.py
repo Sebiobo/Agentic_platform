@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ConversationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     project_id: UUID
 
 
@@ -20,6 +22,8 @@ class ConversationRead(BaseModel):
 
 
 class MessageCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     content: str = Field(min_length=1, max_length=20000)
 
     @field_validator("content")

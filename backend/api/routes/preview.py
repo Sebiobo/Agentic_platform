@@ -1,26 +1,26 @@
+import logging
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
 
 from api.deps import CurrentUser, DbSession
-from sandbox import (
+from core.rate_limit import preview_limiter
+from schemas.preview import PreviewRead
+from services.preview import (
     DockerNotAvailableError,
     PreviewImageBuildError,
+    PreviewNoSucceededBuildError,
     PreviewNotReadyError,
+    PreviewProjectNotFoundError,
     PreviewStartError,
     PreviewState,
     SandboxError,
-    get_preview_state,
-    start_preview,
-    stop_preview,
+    read_preview_state,
+    start_project_preview,
+    stop_project_preview,
 )
-from schemas.preview import PreviewRead
-from services.build import (
-    BuildNotFoundError,
-    BuildProjectNotFoundError,
-    get_latest_succeeded_build,
-)
-from services.project import get_project
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/projects", tags=["preview"])
 
@@ -40,36 +40,29 @@ def to_preview_read(project_id: UUID, state: PreviewState) -> PreviewRead:
     response_model=PreviewRead,
     status_code=status.HTTP_200_OK,
 )
-async def start_project_preview(
+async def start_project_preview_route(
     project_id: UUID,
     db: DbSession,
     current_user: CurrentUser,
 ) -> PreviewRead:
-    project = await get_project(db, current_user.id, project_id)
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
+    preview_limiter.check(str(current_user.id))
     try:
-        build = await get_latest_succeeded_build(db, current_user.id, project_id)
-    except BuildProjectNotFoundError:
+        state = await start_project_preview(db, current_user.id, project_id)
+    except PreviewProjectNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found",
         ) from None
-    except BuildNotFoundError:
+    except PreviewNoSucceededBuildError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Preview is available after a successful build",
         ) from None
-
-    try:
-        state = await start_preview(project_id, build.attempt, build.id)
     except PreviewNotReadyError as exc:
+        logger.warning("preview not ready for project %s: %s", project_id, exc)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=str(exc),
+            detail="Preview is not ready",
         ) from None
     except DockerNotAvailableError:
         raise HTTPException(
@@ -77,14 +70,16 @@ async def start_project_preview(
             detail="Docker daemon is not running",
         ) from None
     except (PreviewImageBuildError, PreviewStartError) as exc:
+        logger.warning("preview start failed for project %s: %s", project_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc)[:4_000],
+            detail="Preview could not be started",
         ) from None
     except SandboxError as exc:
+        logger.warning("preview failed for project %s: %s", project_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc)[:4_000],
+            detail="Preview operation failed",
         ) from None
     return to_preview_read(project_id, state)
 
@@ -95,35 +90,23 @@ async def read_project_preview(
     db: DbSession,
     current_user: CurrentUser,
 ) -> PreviewRead:
-    project = await get_project(db, current_user.id, project_id)
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Project not found",
-        )
-    attempt: int | None = None
     try:
-        build = await get_latest_succeeded_build(db, current_user.id, project_id)
-        attempt = build.attempt
-    except BuildProjectNotFoundError:
+        state = await read_preview_state(db, current_user.id, project_id)
+    except PreviewProjectNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found",
         ) from None
-    except BuildNotFoundError:
-        attempt = None
-
-    try:
-        state = await get_preview_state(project_id, attempt)
     except DockerNotAvailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Docker daemon is not running",
         ) from None
     except SandboxError as exc:
+        logger.warning("preview read failed for project %s: %s", project_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc)[:4_000],
+            detail="Preview operation failed",
         ) from None
     return to_preview_read(project_id, state)
 
@@ -133,28 +116,27 @@ async def read_project_preview(
     response_model=PreviewRead,
     status_code=status.HTTP_200_OK,
 )
-async def stop_project_preview(
+async def stop_project_preview_route(
     project_id: UUID,
     db: DbSession,
     current_user: CurrentUser,
 ) -> PreviewRead:
-    project = await get_project(db, current_user.id, project_id)
-    if project is None:
+    try:
+        state = await stop_project_preview(db, current_user.id, project_id)
+    except PreviewProjectNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Project not found",
-        )
-
-    try:
-        state = await stop_preview(project_id)
+        ) from None
     except DockerNotAvailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Docker daemon is not running",
         ) from None
     except SandboxError as exc:
+        logger.warning("preview stop failed for project %s: %s", project_id, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc)[:4_000],
+            detail="Preview operation failed",
         ) from None
     return to_preview_read(project_id, state)

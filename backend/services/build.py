@@ -1,21 +1,51 @@
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import lazyload
 
+from config import settings
+from db.session import async_session
 from models.build import Build
 from models.project import Project
 from services.project import get_project
 
+logger = logging.getLogger(__name__)
+
 # There is no scaffold template yet; bump when the generated scaffold changes.
 BUILD_TEMPLATE_VERSION = "v2"
+
+MAX_ERROR_MESSAGE_CHARS = 4_000
 
 # Builds in these statuses are still in flight and must not be duplicated.
 ACTIVE_BUILD_STATUSES = {"queued", "running"}
 
 # "failed" means the previous build attempt failed and the locked plan can be retried.
 BUILDABLE_PROJECT_STATUSES = {"approved", "failed"}
+
+# Worst-case builder duration (see builder/llm.py + builder/runner.py): each
+# LLM request may try 180s timeouts x3 attempts on Groq plus the Gemini
+# fallback, and there is one generation plus up to BUILD_MAX_REPAIR_ROUNDS
+# repairs; each repair round runs npm install + build at the command timeout.
+_PROVIDER_CALL_SECONDS = 180 * 3 * 2 + 120  # + provider retry delays
+
+
+def _stale_build_threshold() -> timedelta:
+    rounds = settings.BUILD_MAX_REPAIR_ROUNDS + 1
+    seconds = rounds * 2 * settings.BUILD_COMMAND_TIMEOUT_SECONDS
+    seconds += rounds * _PROVIDER_CALL_SECONDS
+    return timedelta(seconds=seconds + 600)
+
+
+STALE_BUILD_AFTER = _stale_build_threshold()
+# Projects stuck in "generating" with no active build are orphaned (claim and
+# finish update project and build in one transaction). The planner LLM
+# timeout is 60s, so this is a wide margin.
+STALE_GENERATING_AFTER = timedelta(seconds=600)
 
 
 class BuildError(Exception):
@@ -68,6 +98,73 @@ async def _lock_owned_project(
     return project
 
 
+async def _has_succeeded_build(db: AsyncSession, project_id: UUID) -> bool:
+    good = await db.scalar(
+        select(Build.id)
+        .where(Build.project_id == project_id, Build.status == "succeeded")
+        .limit(1)
+    )
+    return good is not None
+
+
+async def _status_after_failed_build(db: AsyncSession, build: Build) -> str:
+    # A failed edit must not strand the project in "failed" (that invites a
+    # full regeneration): restore preview_ready so the last good build stays
+    # previewable and re-editable.
+    if build.kind == "edit" and await _has_succeeded_build(db, build.project_id):
+        return "preview_ready"
+    return "failed"
+
+
+async def reconcile_stale_builds(
+    db: AsyncSession, project_id: UUID | None = None
+) -> int:
+    """Fail queued/running builds older than any legitimate build duration.
+
+    Builds run as in-process background tasks, so a restart orphans them in
+    ``queued``/``running`` and blocks new builds. Stale ``generating``
+    projects (with no active build) are reset likewise. Returns the number
+    of builds reconciled.
+    """
+    now = datetime.now(UTC)
+    stale_stmt = select(Build).where(
+        Build.status.in_(ACTIVE_BUILD_STATUSES),
+        Build.updated_at < now - STALE_BUILD_AFTER,
+    )
+    if project_id is not None:
+        stale_stmt = stale_stmt.where(Build.project_id == project_id)
+    stale = list((await db.scalars(stale_stmt)).all())
+
+    for build in stale:
+        build.status = "failed"
+        build.phase = None
+        build.error_code = "stale_build"
+        build.error_message = "Build was interrupted and has been marked as failed"
+        project = await db.get(Project, build.project_id)
+        if project is not None and project.status == "generating":
+            project.status = await _status_after_failed_build(db, build)
+    if stale:
+        await db.commit()
+
+    generating_stmt = select(Project).where(
+        Project.status == "generating",
+        Project.updated_at < now - STALE_GENERATING_AFTER,
+        Project.id.not_in(
+            select(Build.project_id).where(Build.status.in_(ACTIVE_BUILD_STATUSES))
+        ),
+    )
+    if project_id is not None:
+        generating_stmt = generating_stmt.where(Project.id == project_id)
+    stuck = list((await db.scalars(generating_stmt)).all())
+    for project in stuck:
+        project.status = (
+            "preview_ready" if await _has_succeeded_build(db, project.id) else "failed"
+        )
+    if stuck:
+        await db.commit()
+    return len(stale)
+
+
 async def _insert_queued_build(
     db: AsyncSession,
     project: Project,
@@ -118,6 +215,8 @@ async def create_build(
     user_id: UUID,
     project_id: UUID,
 ) -> Build:
+    # Unblock projects whose previous build was orphaned by a restart.
+    await reconcile_stale_builds(db, project_id=project_id)
     project = await _lock_owned_project(db, user_id, project_id)
 
     if project.plan is None:
@@ -129,9 +228,7 @@ async def create_build(
     return await _insert_queued_build(db, project, kind="build")
 
 
-async def _latest_succeeded(
-    db: AsyncSession, project_id: UUID
-) -> Build | None:
+async def _latest_succeeded(db: AsyncSession, project_id: UUID) -> Build | None:
     result = await db.scalars(
         select(Build)
         .where(Build.project_id == project_id, Build.status == "succeeded")
@@ -148,6 +245,7 @@ async def create_edit_build(
     instruction: str,
 ) -> Build:
     """Queue an edit build applying ``instruction`` to the last good build."""
+    await reconcile_stale_builds(db, project_id=project_id)
     project = await _lock_owned_project(db, user_id, project_id)
 
     if project.status != "preview_ready":
@@ -223,3 +321,91 @@ async def get_build(
     if build is None:
         raise BuildNotFoundError("Build not found")
     return build
+
+
+async def claim_build(
+    build_id: UUID,
+) -> tuple[UUID, dict[str, Any], str, str | None, UUID | None] | None:
+    """Atomically-ish move a queued build to running and capture its plan."""
+    async with async_session() as db:
+        result = await db.scalars(
+            select(Build)
+            .where(Build.id == build_id, Build.status == "queued")
+            .options(lazyload(Build.project))
+            .with_for_update()
+        )
+        build = result.first()
+        if build is None:
+            return None
+
+        build.status = "running"
+        build.phase = "generating"
+        build.error_code = None
+        build.error_message = None
+
+        project = await db.get(Project, build.project_id)
+        if project is not None:
+            project.status = "generating"
+
+        project_id = build.project_id
+        plan_snapshot = build.plan_snapshot
+        kind = build.kind
+        edit_instruction = build.edit_instruction
+        parent_build_id = build.parent_build_id
+        await db.commit()
+        return project_id, plan_snapshot, kind, edit_instruction, parent_build_id
+
+
+async def set_build_phase(build_id: UUID, phase: str) -> None:
+    try:
+        async with async_session() as db:
+            build = await db.get(Build, build_id)
+            if build is None or build.status != "running":
+                return
+            build.phase = phase
+            await db.commit()
+    except Exception:
+        logger.exception("failed to set phase %s for build %s", phase, build_id)
+
+
+async def finish_build(
+    build_id: UUID,
+    *,
+    status: str,
+    error_code: str | None,
+    error_message: str | None,
+) -> None:
+    """Persist a build's terminal state, retrying once on failure."""
+    for attempt in range(2):
+        try:
+            async with async_session() as db:
+                build = await db.get(Build, build_id)
+                if build is None:
+                    return
+                build.status = status
+                build.phase = None
+                build.error_code = error_code[:100] if error_code else None
+                build.error_message = (
+                    error_message[:MAX_ERROR_MESSAGE_CHARS] if error_message else None
+                )
+                project = await db.get(Project, build.project_id)
+                if project is not None:
+                    if status == "succeeded":
+                        project.status = "preview_ready"
+                    else:
+                        project.status = await _status_after_failed_build(db, build)
+                await db.commit()
+                return
+        except Exception:
+            logger.exception(
+                "failed to persist terminal state for build %s (attempt %d)",
+                build_id,
+                attempt + 1,
+            )
+
+
+async def schedule_build_run(build_id: UUID) -> None:
+    """Background-task facade so routes never import builder internals."""
+    from builder.runner import run_build
+
+    await run_build(build_id)

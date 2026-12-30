@@ -150,7 +150,7 @@ class LLMInvalidOutput(LLMError):
     """The provider response could not be turned into a ``ProjectPlan``."""
 
 
-def _extract_text(body: dict[str, Any]) -> str | None:
+def extract_text(body: dict[str, Any]) -> str | None:
     candidates = body.get("candidates")
     if not isinstance(candidates, list) or not candidates:
         return None
@@ -177,7 +177,7 @@ def _extract_text(body: dict[str, Any]) -> str | None:
     return "".join(chunks)
 
 
-def _strip_code_fences(text: str) -> str:
+def strip_code_fences(text: str) -> str:
     cleaned = text.strip()
     if not cleaned.startswith("```"):
         return cleaned
@@ -228,12 +228,12 @@ async def generate_project_plan(transcript: str) -> ProjectPlan:
     if not isinstance(body, dict):
         raise LLMUnavailable("The planner provider returned no usable response")
 
-    text = _extract_text(body)
+    text = extract_text(body)
     if text is None:
         raise LLMUnavailable("The planner provider returned no content")
 
     try:
-        return ProjectPlan.model_validate_json(_strip_code_fences(text))
+        return ProjectPlan.model_validate_json(strip_code_fences(text))
     except ValidationError as exc:
         raise LLMInvalidOutput("The planner produced an invalid plan") from exc
     except ValueError as exc:

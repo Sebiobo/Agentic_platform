@@ -1,5 +1,6 @@
 """Orchestration for generating a project plan from the stored conversation."""
 
+import copy
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -9,20 +10,26 @@ from models.messages import Message
 from models.project import Project
 from schemas.project import ProjectPlan
 from services import llm
-from services.conversation import get_project_conversation, list_messages
-from services.project import get_project, save_project_plan
+from services.conversation import get_project_conversation, list_recent_messages
+from services.project import (
+    ALLOWED_PLAN_STATUSES,
+    ProjectPlanConflictError,
+    get_project,
+    save_project_plan,
+)
 
-# Planning may (re)run while the project is still being shaped, and may be
-# retried after a failure. "approved", "generating", and "preview_ready" mean
-# planning is already finished and must not be overwritten.
-ALLOWED_PLAN_STATUSES = {
-    "planning",
-    "needs_clarification",
-    "ready_for_approval",
-    "failed",
-}
+__all__ = [
+    "ALLOWED_PLAN_STATUSES",
+    "MissingProjectContextError",
+    "ProjectNotFoundError",
+    "ProjectNotPlannableError",
+    "ProjectPlanChangedError",
+    "generate_project_plan",
+]
 
-# Keep prompts bounded; older messages are dropped first.
+# Keep prompts bounded; SQL loads only the latest messages, then the char cap
+# below trims older context first.
+MAX_TRANSCRIPT_MESSAGES = 100
 MAX_TRANSCRIPT_CHARS = 12000
 
 
@@ -40,6 +47,10 @@ class ProjectNotPlannableError(PlannerError):
     def __init__(self, status: str) -> None:
         self.status = status
         super().__init__(f"Project status '{status}' does not allow planning")
+
+
+class ProjectPlanChangedError(PlannerError):
+    """The project plan/status changed while the LLM was generating."""
 
 
 class MissingProjectContextError(PlannerError):
@@ -76,18 +87,42 @@ async def generate_project_plan(
     if project.status not in ALLOWED_PLAN_STATUSES:
         raise ProjectNotPlannableError(project.status)
 
-    conversation = await get_project_conversation(db, project_id)
+    conversation = await get_project_conversation(db, user_id, project_id)
     if conversation is None:
         raise MissingProjectContextError("Project has no conversation")
 
-    messages = await list_messages(db, conversation.id)
+    messages = await list_recent_messages(
+        db, user_id, conversation.id, limit=MAX_TRANSCRIPT_MESSAGES
+    )
     if not messages or not any(message.role == "user" for message in messages):
         raise MissingProjectContextError("Project has no conversation messages")
 
-    transcript = _build_transcript(project.title, messages)
+    # Extract plain values and end the transaction before the long LLM call,
+    # so no pool connection is held across it.
+    title = project.title
+    plan_snapshot = copy.deepcopy(project.plan)
+    transcript = _build_transcript(title, messages)
+    await db.commit()
+
     plan: ProjectPlan = await llm.generate_project_plan(transcript)
 
-    saved = await save_project_plan(db, user_id, project_id, plan)
+    # Re-read fresh state (identity map may hold the pre-LLM snapshot) and
+    # refuse to overwrite a plan/status that changed concurrently.
+    db.expire_all()
+    current = await get_project(db, user_id, project_id)
+    if current is None:
+        raise ProjectNotFoundError("Project not found")
+    if current.status not in ALLOWED_PLAN_STATUSES:
+        raise ProjectNotPlannableError(current.status)
+    if current.plan != plan_snapshot:
+        raise ProjectPlanChangedError("Project plan changed during generation")
+
+    try:
+        saved = await save_project_plan(
+            db, user_id, project_id, plan, expected_plan=plan_snapshot
+        )
+    except ProjectPlanConflictError as exc:
+        raise ProjectPlanChangedError("Project plan changed during generation") from exc
     if saved is None:
         raise ProjectNotFoundError("Project not found")
     return saved

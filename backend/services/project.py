@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -5,6 +6,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.project import Project
 from schemas.project import ProjectCreate, ProjectPlan
+
+# Planning may (re)run while the project is still being shaped, and may be
+# retried after a failure. "approved", "generating", and "preview_ready" mean
+# planning is already finished and must not be overwritten.
+ALLOWED_PLAN_STATUSES = {
+    "planning",
+    "needs_clarification",
+    "ready_for_approval",
+    "failed",
+}
+
+_UNSET: Any = object()
 
 
 class PlanApprovalError(Exception):
@@ -21,6 +34,14 @@ class ProjectNotApprovableError(PlanApprovalError):
     def __init__(self, status: str) -> None:
         self.status = status
         super().__init__(f"Project status '{status}' does not allow approval")
+
+
+class ProjectPlanConflictError(PlanApprovalError):
+    """The project status (or a concurrent plan change) forbids saving a plan."""
+
+    def __init__(self, status: str) -> None:
+        self.status = status
+        super().__init__(f"Project status '{status}' does not allow plan updates")
 
 
 async def create_project(
@@ -42,11 +63,15 @@ async def create_project(
     return project
 
 
-async def list_projects(db: AsyncSession, user_id: UUID) -> list[Project]:
+async def list_projects(
+    db: AsyncSession, user_id: UUID, *, limit: int = 50, offset: int = 0
+) -> list[Project]:
     result = await db.scalars(
         select(Project)
         .where(Project.user_id == user_id)
         .order_by(Project.updated_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     return list(result.all())
 
@@ -70,10 +95,28 @@ async def save_project_plan(
     user_id: UUID,
     project_id: UUID,
     plan: ProjectPlan,
+    *,
+    expected_plan: Any = _UNSET,
 ) -> Project | None:
-    project = await get_project(db, user_id, project_id)
+    """Save a plan under a row lock, guarded by the planning state machine.
+
+    Raises ``ProjectPlanConflictError`` when the current status does not allow
+    planning, or when ``expected_plan`` was given and the stored plan changed
+    concurrently (planner passes the snapshot taken before its LLM call).
+    """
+    result = await db.scalars(
+        select(Project)
+        .where(Project.id == project_id, Project.user_id == user_id)
+        .with_for_update()
+    )
+    project = result.first()
     if project is None:
         return None
+
+    if project.status not in ALLOWED_PLAN_STATUSES:
+        raise ProjectPlanConflictError(project.status)
+    if expected_plan is not _UNSET and project.plan != expected_plan:
+        raise ProjectPlanConflictError(project.status)
 
     project.plan = plan.model_dump(mode="json")
     project.status = (

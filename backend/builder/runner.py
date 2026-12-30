@@ -18,8 +18,6 @@ from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select
-from sqlalchemy.orm import lazyload
 
 from builder.llm import (
     MAX_GENERATED_FILES,
@@ -30,10 +28,8 @@ from builder.llm import (
     repair_app_files,
 )
 from config import settings
-from db.session import async_session
-from models.build import Build
-from models.project import Project
 from schemas.project import ProjectPlan
+from services.build import claim_build, finish_build, set_build_phase
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +37,6 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 MAX_FILE_BYTES = 256 * 1024
 MAX_TOTAL_BYTES = 2 * 1024 * 1024
-MAX_ERROR_MESSAGE_CHARS = 4_000
 
 # Fixed Vite + React + TypeScript scaffold (versions mirror frontend/).
 SCAFFOLD_FILES: dict[str, str] = {
@@ -202,6 +197,26 @@ def _attempts_root() -> Path:
 def _workspace_for(build_id: UUID) -> Path:
     # Staging only: failed builds are discarded, good ones promoted (see below).
     return _attempts_root() / str(build_id)
+
+
+def _sanitize_error_message(message: str, workspace: Path) -> str:
+    """Strip absolute host/workspace paths from persisted build errors.
+
+    Build-tool output (kept, owner-visible) often embeds the staging path;
+    replace host paths with a placeholder. Full detail goes to server logs.
+    """
+    candidates = {
+        str(workspace.resolve()),
+        str(_workspace_root()),
+        str(BACKEND_DIR),
+    }
+    variants = set(candidates)
+    for candidate in candidates:
+        variants.add(candidate.replace("\\", "/"))
+    for variant in sorted(variants, key=len, reverse=True):
+        if variant:
+            message = message.replace(variant, "<workspace>")
+    return message
 
 
 def _prepare_workspace(workspace: Path) -> None:
@@ -372,14 +387,15 @@ def _read_current_files(
     return files
 
 
-def _seed_from_current(
-    workspace: Path, current: dict[str, str]
-) -> dict[str, str]:
+def _seed_from_current(workspace: Path, current: dict[str, str]) -> dict[str, str]:
     """Scaffold (fixed config) overlaid with the current app's sources."""
     written = _write_scaffold(workspace)
     seeded = _write_generated_files(
         workspace,
-        [GeneratedFile(path=path, content=content) for path, content in current.items()],
+        [
+            GeneratedFile(path=path, content=content)
+            for path, content in current.items()
+        ],
     )
     written.update(seeded)
     return written
@@ -485,9 +501,7 @@ def _run_command_sync(
     except subprocess.TimeoutExpired as exc:
         message = f"Command timed out after {timeout}s: {' '.join(args)}"
         partial = "\n".join(
-            part.decode("utf-8", errors="replace")
-            if isinstance(part, bytes)
-            else part
+            part.decode("utf-8", errors="replace") if isinstance(part, bytes) else part
             for part in (exc.stdout, exc.stderr)
             if part
         )
@@ -497,9 +511,7 @@ def _run_command_sync(
             "npm_not_found", "npm executable was not found on PATH"
         ) from exc
     except OSError as exc:
-        raise BuildFailure(
-            "command_failed", f"Failed to start command: {exc}"
-        ) from exc
+        raise BuildFailure("command_failed", f"Failed to start command: {exc}") from exc
     output = "\n".join(part for part in (result.stdout, result.stderr) if part)
     return result.returncode == 0, output
 
@@ -520,97 +532,13 @@ async def _run_npm_build(workspace: Path) -> tuple[bool, str]:
     return await _run_command(workspace, [npm, "run", "build"])
 
 
-async def _claim_build(
-    build_id: UUID,
-) -> tuple[UUID, object, str, str | None, UUID | None] | None:
-    """Atomically-ish move a queued build to running and capture its plan."""
-    async with async_session() as db:
-        result = await db.scalars(
-            select(Build)
-            .where(Build.id == build_id, Build.status == "queued")
-            .options(lazyload(Build.project))
-            .with_for_update()
-        )
-        build = result.first()
-        if build is None:
-            return None
-
-        build.status = "running"
-        build.phase = "generating"
-        build.error_code = None
-        build.error_message = None
-
-        project = await db.get(Project, build.project_id)
-        if project is not None:
-            project.status = "generating"
-
-        project_id = build.project_id
-        plan_snapshot = build.plan_snapshot
-        kind = build.kind
-        edit_instruction = build.edit_instruction
-        parent_build_id = build.parent_build_id
-        await db.commit()
-        return project_id, plan_snapshot, kind, edit_instruction, parent_build_id
-
-
-async def _set_phase(build_id: UUID, phase: str) -> None:
-    try:
-        async with async_session() as db:
-            build = await db.get(Build, build_id)
-            if build is None or build.status != "running":
-                return
-            build.phase = phase
-            await db.commit()
-    except Exception:
-        logger.exception("failed to set phase %s for build %s", phase, build_id)
-
-
-async def _finish(
-    build_id: UUID,
-    *,
-    status: str,
-    error_code: str | None,
-    error_message: str | None,
-) -> None:
-    try:
-        async with async_session() as db:
-            build = await db.get(Build, build_id)
-            if build is None:
-                return
-            build.status = status
-            build.phase = None
-            build.error_code = error_code[:100] if error_code else None
-            build.error_message = (
-                error_message[:MAX_ERROR_MESSAGE_CHARS] if error_message else None
-            )
-            # A failed edit must not strand the project in "failed" (that
-            # invites a full regeneration): restore preview_ready so the
-            # last good build stays previewable and re-editable.
-            project_status = "preview_ready" if status == "succeeded" else "failed"
-            if status == "failed" and build.kind == "edit":
-                good = await db.scalar(
-                    select(Build.id).where(
-                        Build.project_id == build.project_id,
-                        Build.status == "succeeded",
-                    )
-                )
-                if good is not None:
-                    project_status = "preview_ready"
-            project = await db.get(Project, build.project_id)
-            if project is not None:
-                project.status = project_status
-            await db.commit()
-    except Exception:
-        logger.exception("failed to persist terminal state for build %s", build_id)
-
-
 async def run_build(build_id: UUID) -> None:
     """Run the builder loop for one queued build; never raises."""
     try:
-        claimed = await _claim_build(build_id)
+        claimed = await claim_build(build_id)
     except Exception:
         logger.exception("builder failed to claim build %s", build_id)
-        await _finish(
+        await finish_build(
             build_id,
             status="failed",
             error_code="internal_error",
@@ -638,35 +566,43 @@ async def run_build(build_id: UUID) -> None:
                 "invalid_plan", f"Build plan snapshot is invalid: {exc}"
             ) from exc
 
-        logger.info("building project %s (build %s) in %s", project_id, build_id, workspace)
-        _prepare_workspace(workspace)
+        logger.info(
+            "building project %s (build %s) in %s", project_id, build_id, workspace
+        )
+        await asyncio.to_thread(_prepare_workspace, workspace)
 
         if kind == "edit":
             if not edit_instruction:
                 raise BuildFailure(
                     "missing_edit_instruction", "Edit build has no instruction"
                 )
-            current = _read_current_files(project_id, parent_build_id)
+            current = await asyncio.to_thread(
+                _read_current_files, project_id, parent_build_id
+            )
             if not current:
-                raise BuildFailure(
-                    "no_current_app", "No current generated app to edit"
-                )
-            written = _seed_from_current(workspace, current)
+                raise BuildFailure("no_current_app", "No current generated app to edit")
+            written = await asyncio.to_thread(_seed_from_current, workspace, current)
             edited = await edit_app_files(plan, current, edit_instruction)
-            deleted = _apply_deletions(workspace, edited.delete)
+            deleted = await asyncio.to_thread(
+                _apply_deletions, workspace, edited.delete
+            )
             for path in deleted:
                 written.pop(path, None)
-            new_files = _write_generated_files(workspace, edited.files)
+            new_files = await asyncio.to_thread(
+                _write_generated_files, workspace, edited.files
+            )
             if not new_files and not deleted:
                 raise BuildFailure(
                     "edit_returned_no_files", "LLM returned no valid edit files"
                 )
             written.update(new_files)
         else:
-            written = _write_scaffold(workspace)
+            written = await asyncio.to_thread(_write_scaffold, workspace)
 
             generated = await generate_app_files(plan)
-            new_files = _write_generated_files(workspace, generated)
+            new_files = await asyncio.to_thread(
+                _write_generated_files, workspace, generated
+            )
             if not new_files:
                 raise BuildFailure(
                     "invalid_generated_files", "LLM returned no valid files"
@@ -675,14 +611,18 @@ async def run_build(build_id: UUID) -> None:
 
         max_rounds = max(settings.BUILD_MAX_REPAIR_ROUNDS, 0)
         for attempt in range(max_rounds + 1):
-            await _set_phase(build_id, "building")
-            _ensure_tailwind_import(workspace)
+            await set_build_phase(build_id, "building")
+            await asyncio.to_thread(_ensure_tailwind_import, workspace)
             succeeded, output = await _run_npm_build(workspace)
             if succeeded:
-                promoted = _promote_workspace(workspace, project_id, build_id)
+                promoted = await asyncio.to_thread(
+                    _promote_workspace, workspace, project_id, build_id
+                )
                 if kind == "edit" and parent_build_id is not None:
-                    _remove_legacy_workspace(promoted, parent_build_id)
-                await _finish(
+                    await asyncio.to_thread(
+                        _remove_legacy_workspace, promoted, parent_build_id
+                    )
+                await finish_build(
                     build_id, status="succeeded", error_code=None, error_message=None
                 )
                 return
@@ -691,7 +631,7 @@ async def run_build(build_id: UUID) -> None:
                     "build_failed", output or "Generated app build failed"
                 )
 
-            await _set_phase(build_id, "reviewing")
+            await set_build_phase(build_id, "reviewing")
             logger.warning(
                 "build %s attempt %d failed; asking LLM to repair", build_id, attempt
             )
@@ -701,31 +641,40 @@ async def run_build(build_id: UUID) -> None:
                 if path == "index.html" or path.startswith("src/")
             }
             repaired = await repair_app_files(plan, repairable, output)
-            repaired_files = _write_generated_files(workspace, repaired)
+            repaired_files = await asyncio.to_thread(
+                _write_generated_files, workspace, repaired
+            )
             if not repaired_files:
                 raise BuildFailure(
                     "repair_failed", "LLM returned no valid repair files"
                 )
             written.update(repaired_files)
     except BuildFailure as exc:
-        _discard_workspace(workspace)
-        await _finish(
-            build_id, status="failed", error_code=exc.code, error_message=exc.message
-        )
-    except BuilderLLMError as exc:
-        _discard_workspace(workspace)
-        await _finish(
+        logger.warning("build %s failed (%s): %s", build_id, exc.code, exc.message)
+        await asyncio.to_thread(_discard_workspace, workspace)
+        await finish_build(
             build_id,
             status="failed",
             error_code=exc.code,
-            error_message=str(exc) or exc.code,
+            error_message=_sanitize_error_message(exc.message, workspace),
+        )
+    except BuilderLLMError as exc:
+        logger.warning("build %s failed (%s): %s", build_id, exc.code, exc)
+        await asyncio.to_thread(_discard_workspace, workspace)
+        await finish_build(
+            build_id,
+            status="failed",
+            error_code=exc.code,
+            error_message=_sanitize_error_message(str(exc) or exc.code, workspace),
         )
     except Exception as exc:
         logger.exception("builder failed for build %s", build_id)
-        _discard_workspace(workspace)
-        await _finish(
+        await asyncio.to_thread(_discard_workspace, workspace)
+        await finish_build(
             build_id,
             status="failed",
             error_code="internal_error",
-            error_message=f"Unexpected builder error: {exc}",
+            error_message=_sanitize_error_message(
+                f"Unexpected builder error: {exc}", workspace
+            ),
         )

@@ -31,7 +31,7 @@ class Conversation(Base):
         onupdate=func.now(),
     )
 
-    project: Mapped["Project"] = relationship(lazy="joined")
+    project: Mapped["Project"] = relationship(lazy="selectin")
 
     @property
     def title(self) -> str | None:
