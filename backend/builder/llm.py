@@ -9,6 +9,7 @@ with the planner module (``services.llm``).
 
 import asyncio
 import logging
+from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -250,30 +251,24 @@ def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
     return RETRY_BASE_DELAY_SECONDS * (2**attempt)
 
 
-async def _request_files_gemini(user_text: str) -> GeneratedFiles:
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
-        raise BuilderLLMNotConfigured("GEMINI_API_KEY is not configured")
+async def _post_for_files(
+    provider: str,
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    read_text: Callable[[dict[str, Any]], str | None],
+    read_finish_reason: Callable[[dict[str, Any]], str | None],
+) -> GeneratedFiles:
+    """Send one provider request and validate the files it returns.
 
-    payload: dict[str, Any] = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-        "contents": [{"role": "user", "parts": [{"text": user_text}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
-        },
-    }
-
-    # Retry only transient provider failures (429/5xx, transport); bounded.
+    Retries only transient failures (429/5xx, transport), a bounded number
+    of times.
+    """
     for attempt in range(MAX_PROVIDER_ATTEMPTS):
         is_last_attempt = attempt == MAX_PROVIDER_ATTEMPTS - 1
         try:
             async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
-                response = await client.post(
-                    f"{ENDPOINT}/{MODEL}:generateContent",
-                    headers={"x-goog-api-key": api_key},
-                    json=payload,
-                )
+                response = await client.post(url, headers=headers, json=payload)
         except httpx.TimeoutException as exc:
             if is_last_attempt:
                 raise BuilderLLMTimeout("The builder provider timed out") from exc
@@ -287,53 +282,65 @@ async def _request_files_gemini(user_text: str) -> GeneratedFiles:
             await asyncio.sleep(_retry_delay(None, attempt))
             continue
 
-        if not response.is_success:
-            # Details may name our account; keep them in the log, not on the build.
-            logger.warning(
-                "Gemini returned status %d: %s",
-                response.status_code,
-                _provider_error_message(response),
-            )
-            message = f"The builder provider returned status {response.status_code}"
-            if response.status_code not in RETRYABLE_STATUS_CODES or is_last_attempt:
-                raise BuilderLLMUnavailable(message)
-            await asyncio.sleep(_retry_delay(response, attempt))
-            continue
-
-        try:
-            body = response.json()
-        except ValueError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder provider returned non-JSON output"
-            ) from exc
-
-        if not isinstance(body, dict):
+        if response.is_success:
+            break
+        # Details may name our account; keep them in the log, not on the build.
+        logger.warning(
+            "%s returned status %d: %s",
+            provider,
+            response.status_code,
+            _provider_error_message(response),
+        )
+        if response.status_code not in RETRYABLE_STATUS_CODES or is_last_attempt:
             raise BuilderLLMUnavailable(
-                "The builder provider returned no usable response"
+                f"The builder provider returned status {response.status_code}"
             )
+        await asyncio.sleep(_retry_delay(response, attempt))
 
-        text = extract_text(body)
-        if text is None:
-            finish_reason = _finish_reason(body)
-            raise BuilderLLMUnavailable(
-                f"The builder provider returned no content "
-                f"(finishReason: {finish_reason})"
-                if finish_reason
-                else "The builder provider returned no content"
-            )
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise BuilderLLMInvalidOutput(
+            "The builder provider returned non-JSON output"
+        ) from exc
+    if not isinstance(body, dict):
+        raise BuilderLLMUnavailable("The builder provider returned no usable response")
 
-        try:
-            return GeneratedFiles.model_validate_json(strip_code_fences(text))
-        except ValidationError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder produced invalid file output"
-            ) from exc
-        except ValueError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder produced unparseable output"
-            ) from exc
+    text = read_text(body)
+    if text is None:
+        raise BuilderLLMUnavailable(
+            "The builder provider returned no content "
+            f"(finish reason: {read_finish_reason(body)})"
+        )
+    try:
+        return GeneratedFiles.model_validate_json(strip_code_fences(text))
+    except ValidationError as exc:
+        raise BuilderLLMInvalidOutput(
+            "The builder produced invalid file output"
+        ) from exc
 
-    raise BuilderLLMUnavailable("The builder provider request failed")
+
+async def _request_files_gemini(user_text: str) -> GeneratedFiles:
+    api_key = settings.GEMINI_API_KEY
+    if not api_key:
+        raise BuilderLLMNotConfigured("GEMINI_API_KEY is not configured")
+
+    payload: dict[str, Any] = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "contents": [{"role": "user", "parts": [{"text": user_text}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseSchema": RESPONSE_SCHEMA,
+        },
+    }
+    return await _post_for_files(
+        "Gemini",
+        f"{ENDPOINT}/{MODEL}:generateContent",
+        {"x-goog-api-key": api_key},
+        payload,
+        extract_text,
+        _finish_reason,
+    )
 
 
 async def _request_files_groq(user_text: str) -> GeneratedFiles:
@@ -368,80 +375,14 @@ async def _request_files_groq(user_text: str) -> GeneratedFiles:
         "max_completion_tokens": GROQ_MAX_COMPLETION_TOKENS,
         "reasoning_effort": "low",
     }
-
-    # Retry only transient provider failures (429/5xx, transport); bounded.
-    for attempt in range(MAX_PROVIDER_ATTEMPTS):
-        is_last_attempt = attempt == MAX_PROVIDER_ATTEMPTS - 1
-        try:
-            async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT) as client:
-                response = await client.post(
-                    GROQ_ENDPOINT,
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json=payload,
-                )
-        except httpx.TimeoutException as exc:
-            if is_last_attempt:
-                raise BuilderLLMTimeout("The builder provider timed out") from exc
-            await asyncio.sleep(_retry_delay(None, attempt))
-            continue
-        except httpx.HTTPError as exc:
-            if is_last_attempt:
-                raise BuilderLLMUnavailable(
-                    "The builder provider request failed"
-                ) from exc
-            await asyncio.sleep(_retry_delay(None, attempt))
-            continue
-
-        if not response.is_success:
-            # Details may name our account; keep them in the log, not on the build.
-            logger.warning(
-                "Groq returned status %d: %s",
-                response.status_code,
-                _provider_error_message(response),
-            )
-            message = f"The builder provider returned status {response.status_code}"
-            if response.status_code not in RETRYABLE_STATUS_CODES or is_last_attempt:
-                raise BuilderLLMUnavailable(message)
-            await asyncio.sleep(_retry_delay(response, attempt))
-            continue
-
-        try:
-            body = response.json()
-        except ValueError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder provider returned non-JSON output"
-            ) from exc
-
-        if not isinstance(body, dict):
-            raise BuilderLLMUnavailable(
-                "The builder provider returned no usable response"
-            )
-
-        text = _extract_groq_text(body)
-        if text is None:
-            finish_reason = _groq_finish_reason(body)
-            raise BuilderLLMUnavailable(
-                f"The builder provider returned no content "
-                f"(finish_reason: {finish_reason})"
-                if finish_reason
-                else "The builder provider returned no content"
-            )
-
-        try:
-            return GeneratedFiles.model_validate_json(strip_code_fences(text))
-        except ValidationError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder produced invalid file output"
-            ) from exc
-        except ValueError as exc:
-            raise BuilderLLMInvalidOutput(
-                "The builder produced unparseable output"
-            ) from exc
-
-    raise BuilderLLMUnavailable("The builder provider request failed")
+    return await _post_for_files(
+        "Groq",
+        GROQ_ENDPOINT,
+        {"Authorization": f"Bearer {api_key}"},
+        payload,
+        _extract_groq_text,
+        _groq_finish_reason,
+    )
 
 
 async def _request_files(user_text: str) -> GeneratedFiles:
