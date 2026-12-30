@@ -447,8 +447,11 @@ async def finish_build(
                 build.status = status
                 build.phase = None
                 build.error_code = error_code[:100] if error_code else None
+                # PostgreSQL rejects NUL; the build would stay "running" forever.
                 build.error_message = (
-                    error_message[:MAX_ERROR_MESSAGE_CHARS] if error_message else None
+                    error_message.replace("\x00", "")[:MAX_ERROR_MESSAGE_CHARS]
+                    if error_message
+                    else None
                 )
                 project = await db.get(Project, build.project_id)
                 if project is not None:

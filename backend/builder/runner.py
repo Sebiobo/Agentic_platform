@@ -27,10 +27,13 @@ from builder.llm import (
 )
 from config import settings
 from sandbox import (
+    BACKEND_DIR,
     DockerNotAvailableError,
     SandboxError,
     build_app,
     remove_old_images,
+    safe_destination,
+    workspace_root,
 )
 from schemas.project import ProjectPlan
 from services.build import (
@@ -41,8 +44,6 @@ from services.build import (
 )
 
 logger = logging.getLogger(__name__)
-
-BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 MAX_FILE_BYTES = 256 * 1024
 MAX_TOTAL_BYTES = 2 * 1024 * 1024
@@ -168,14 +169,8 @@ class BuildFailure(Exception):
         super().__init__(message)
 
 
-def _workspace_root() -> Path:
-    root = Path(settings.BUILD_WORKSPACE_DIR)
-    resolved = root if root.is_absolute() else BACKEND_DIR / root
-    return resolved.resolve()
-
-
 def _attempts_root() -> Path:
-    return _workspace_root() / ".attempts"
+    return workspace_root() / ".attempts"
 
 
 def _workspace_for(build_id: UUID) -> Path:
@@ -191,7 +186,7 @@ def _sanitize_error_message(message: str, workspace: Path) -> str:
     """
     candidates = {
         str(workspace.resolve()),
-        str(_workspace_root()),
+        str(workspace_root()),
         str(BACKEND_DIR),
     }
     variants = set(candidates)
@@ -226,7 +221,7 @@ def discard_attempts() -> None:
 
 def _remove_legacy_workspace(promoted: Path, parent_build_id: UUID) -> None:
     """Drop the old build-id folder once a project-id folder supersedes it."""
-    root = _workspace_root()
+    root = workspace_root()
     legacy = (root / str(parent_build_id)).resolve()
     if legacy.parent != root or legacy == promoted.resolve() or not legacy.is_dir():
         return
@@ -240,7 +235,7 @@ def _promote_workspace(workspace: Path, project_id: UUID, build_id: UUID) -> Pat
     The previous good build is moved aside first and only deleted after the
     new one lands, so a failed promotion leaves it untouched.
     """
-    root = _workspace_root()
+    root = workspace_root()
     staging = workspace.resolve()
     if staging.parent != _attempts_root():
         raise BuildFailure(
@@ -274,14 +269,6 @@ def _promote_workspace(workspace: Path, project_id: UUID, build_id: UUID) -> Pat
     if moved_aside:
         shutil.rmtree(backup, ignore_errors=True)
     return final
-
-
-def _safe_destination(workspace: Path, relative: str) -> Path | None:
-    root = workspace.resolve()
-    destination = (workspace / relative).resolve()
-    if root not in destination.parents:
-        return None
-    return destination
 
 
 def _validate_generated_path(raw_path: str) -> str | None:
@@ -320,7 +307,7 @@ def _write_scaffold(
     """
     files = SCAFFOLD_FILES | (current or {})
     for relative, content in files.items():
-        destination = _safe_destination(workspace, relative)
+        destination = safe_destination(workspace, relative)
         if destination is None:
             raise BuildFailure(
                 "invalid_workspace", f"Scaffold path escaped workspace: {relative}"
@@ -339,7 +326,7 @@ def _read_current_files(
     before promotion switched to project-id folders (mirrors the
     sandbox preview's workspace lookup).
     """
-    root = _workspace_root()
+    root = workspace_root()
     candidates = [project_id] + (
         [parent_build_id] if parent_build_id is not None else []
     )
@@ -390,7 +377,7 @@ def _ensure_tailwind_import(workspace: Path) -> None:
     incremental edit might not return index.css at all); the build
     would still succeed but every utility class would silently no-op.
     """
-    destination = _safe_destination(workspace, "src/index.css")
+    destination = safe_destination(workspace, "src/index.css")
     if destination is None:
         return
     if not destination.is_file():
@@ -421,7 +408,7 @@ def _write_generated_files(
         if size > MAX_FILE_BYTES or total_bytes + size > MAX_TOTAL_BYTES:
             logger.warning("skipping oversized generated file %r", normalized)
             continue
-        destination = _safe_destination(workspace, normalized)
+        destination = safe_destination(workspace, normalized)
         if destination is None:
             logger.warning("skipping generated path escaping workspace %r", normalized)
             continue
@@ -444,7 +431,7 @@ def _apply_deletions(workspace: Path, paths: list[str]) -> list[str]:
             # Deleting either breaks the app entry point; never honor it.
             logger.warning("refusing to delete protected file %r", normalized)
             continue
-        destination = _safe_destination(workspace, normalized)
+        destination = safe_destination(workspace, normalized)
         if destination is None:
             logger.warning("skipping delete path escaping workspace %r", normalized)
             continue

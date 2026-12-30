@@ -21,6 +21,8 @@ class EmailAlreadyRegisteredError(Exception):
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
+    if "\x00" in email:  # PostgreSQL rejects it; the login form allows it.
+        return None
     result = await db.execute(select(User).where(User.email == email))
     return result.scalar_one_or_none()
 

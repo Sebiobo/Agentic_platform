@@ -10,7 +10,9 @@ import time
 from fastapi import HTTPException, status
 
 WINDOW_SECONDS = 60
-LOGIN_LIMIT = 10  # per IP, and per email, per window
+LOGIN_LIMIT = 10  # per IP per window
+# Higher than the IP limit, so one computer cannot lock a user out.
+LOGIN_EMAIL_LIMIT = 50  # per email per window
 REGISTER_LIMIT = 5  # per IP per window
 PLANNER_LIMIT = 5  # per user per window (LLM call)
 BUILD_LIMIT = 10  # per user per window (build/edit creation)
@@ -46,7 +48,7 @@ class RateLimiter:
 
 
 login_limiter = RateLimiter(LOGIN_LIMIT)
-login_email_limiter = RateLimiter(LOGIN_LIMIT)
+login_email_limiter = RateLimiter(LOGIN_EMAIL_LIMIT)
 register_limiter = RateLimiter(REGISTER_LIMIT)
 planner_limiter = RateLimiter(PLANNER_LIMIT)
 build_limiter = RateLimiter(BUILD_LIMIT)

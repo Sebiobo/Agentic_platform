@@ -73,7 +73,7 @@ class PreviewState:
     image_tag: str | None
 
 
-def _workspace_root() -> Path:
+def workspace_root() -> Path:
     root = Path(settings.BUILD_WORKSPACE_DIR)
     resolved = root if root.is_absolute() else BACKEND_DIR / root
     return resolved.resolve()
@@ -82,7 +82,7 @@ def _workspace_root() -> Path:
 def _workspace_for(project_id: UUID, build_id: UUID | None = None) -> Path:
     # Promoted builds live under the project id; fall back to the build id
     # (the DB latest-succeeded build) for folders placed by build id.
-    root = _workspace_root()
+    root = workspace_root()
     candidates = [project_id] + ([build_id] if build_id is not None else [])
     for candidate in candidates:
         workspace = (root / str(candidate)).resolve()
@@ -97,7 +97,7 @@ def _workspace_for(project_id: UUID, build_id: UUID | None = None) -> Path:
     )
 
 
-def _safe_destination(workspace: Path, relative: str) -> Path | None:
+def safe_destination(workspace: Path, relative: str) -> Path | None:
     root = workspace.resolve()
     destination = (workspace / relative).resolve()
     if root not in destination.parents:
@@ -116,7 +116,7 @@ _CONTEXT_FILES = {
 
 def _prepare_build_context(workspace: Path) -> None:
     for source, relative in _CONTEXT_FILES.items():
-        destination = _safe_destination(workspace, relative)
+        destination = safe_destination(workspace, relative)
         if destination is None:
             raise SandboxError("Preview build context escaped the workspace")
         destination.parent.mkdir(parents=True, exist_ok=True)

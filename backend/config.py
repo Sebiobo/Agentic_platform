@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     BUILD_MAX_REPAIR_ROUNDS: int = 3
     SANDBOX_BUILD_TIMEOUT_SECONDS: int = 600
     SANDBOX_START_TIMEOUT_SECONDS: int = 30
+    # Address browsers use for previews; "{port}" becomes the container port.
+    PREVIEW_PUBLIC_URL: str = "http://127.0.0.1:{port}"
     # Comma-separated browser origins; empty disables CORS middleware.
     CORS_ORIGINS: str = ""
 

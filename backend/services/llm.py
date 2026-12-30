@@ -5,6 +5,7 @@ single narrow entry point, ``generate_project_plan``, so the provider can be
 swapped later without touching the planner orchestration or the HTTP layer.
 """
 
+import logging
 from typing import Any
 
 import httpx
@@ -12,6 +13,8 @@ from pydantic import ValidationError
 
 from config import settings
 from schemas.project import ProjectPlan
+
+logger = logging.getLogger(__name__)
 
 MODEL = "gemini-3.5-flash"
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models"
@@ -117,8 +120,7 @@ RESPONSE_SCHEMA: dict[str, Any] = {
         "acceptance_criteria": {
             "type": "ARRAY",
             "description": (
-                "Criteria that define a successful build, "
-                "500 characters each at most."
+                "Criteria that define a successful build, 500 characters each at most."
             ),
             "items": {"type": "STRING"},
             "minItems": 1,
@@ -224,6 +226,12 @@ async def generate_project_plan(transcript: str) -> ProjectPlan:
         raise LLMUnavailable("The planner provider request failed") from exc
 
     if not response.is_success:
+        # Details may name our account; keep them in the log.
+        logger.warning(
+            "planner provider returned status %d: %s",
+            response.status_code,
+            response.text[:500],
+        )
         raise LLMUnavailable("The planner provider returned an error response")
 
     try:

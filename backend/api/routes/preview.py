@@ -1,9 +1,11 @@
 import logging
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, status
 
 from api.deps import CurrentUser, DbSession
+from config import settings
 from core.rate_limit import preview_limiter
 from schemas.preview import PreviewRead
 from services.preview import (
@@ -26,10 +28,14 @@ router = APIRouter(prefix="/api/projects", tags=["preview"])
 
 
 def to_preview_read(project_id: UUID, state: PreviewState) -> PreviewRead:
+    url = state.url
+    if url is not None:
+        port = str(urlsplit(url).port)
+        url = settings.PREVIEW_PUBLIC_URL.replace("{port}", port)
     return PreviewRead(
         project_id=project_id,
         state=state.state,
-        url=state.url,
+        url=url,
         container_name=state.container_name,
         image_tag=state.image_tag,
     )

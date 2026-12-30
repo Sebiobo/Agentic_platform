@@ -1,5 +1,4 @@
 import { apiFetch } from "../../lib/apiClient";
-import type { ProjectPlan } from "../projects/api";
 
 export type BuildStatus = "queued" | "running" | "succeeded" | "failed";
 
@@ -16,7 +15,6 @@ export type Build = {
   parent_build_id: string | null;
   status: BuildStatus;
   phase: BuildPhase | null;
-  plan_snapshot: ProjectPlan;
   template_version: string;
   error_code: string | null;
   error_message: string | null;

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from schemas.project import ProjectPlan
+from schemas.text import NO_NUL
 
 BuildStatus = Literal["queued", "running", "succeeded", "failed"]
 BuildPhase = Literal["generating", "building", "reviewing"]
@@ -14,7 +14,7 @@ BuildKind = Literal["build", "edit"]
 class BuildEditCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    instruction: str = Field(min_length=1, max_length=4000)
+    instruction: str = Field(min_length=1, max_length=4000, pattern=NO_NUL)
 
     @field_validator("instruction")
     @classmethod
@@ -33,7 +33,6 @@ class BuildRead(BaseModel):
     parent_build_id: UUID | None
     status: BuildStatus
     phase: BuildPhase | None
-    plan_snapshot: ProjectPlan
     template_version: str
     error_code: str | None
     error_message: str | None

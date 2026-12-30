@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from schemas.text import NO_NUL
+
 ProjectStatus = Literal[
     "planning",
     "needs_clarification",
@@ -45,7 +47,7 @@ class ProjectPlan(BaseModel):
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    initial_prompt: str = Field(min_length=1, max_length=20000)
+    initial_prompt: str = Field(min_length=1, max_length=20000, pattern=NO_NUL)
 
     @field_validator("initial_prompt")
     @classmethod

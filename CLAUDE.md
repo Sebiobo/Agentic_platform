@@ -32,7 +32,7 @@ Builds are staged in `.attempts/<build_id>` and promoted to `<project_id>/` only
 
 ## Backend constraints
 
-- LLM output is untrusted. Generated paths must go through `_validate_generated_path` and `_safe_destination`, which allow only `index.html` and `src/**`. The LLM must never control `package.json`, build config or commands.
+- LLM output is untrusted. Generated paths must go through `_validate_generated_path` and `safe_destination`, which allow only `index.html` and `src/**`. The LLM must never control `package.json`, build config or commands.
 - Don't hold a DB connection across LLM or Docker calls: extract plain values, then commit or close the session first. Re-check state afterwards, as the planner does. Background code opens its own `async_session()`.
 - Run subprocesses with synchronous `subprocess.run` inside `asyncio.to_thread`; asyncio subprocesses fail on the Windows Selector event loop.
 - Services raise domain exceptions and routes map them to HTTP errors. Ownership is enforced by filtering on `user_id` in services; a resource owned by someone else returns 404.
