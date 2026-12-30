@@ -49,6 +49,10 @@ STALE_BUILD_AFTER = _stale_build_threshold()
 STALE_GENERATING_AFTER = timedelta(seconds=600)
 
 
+MAX_CONCURRENT_BUILDS = 2
+_build_slots = asyncio.Semaphore(MAX_CONCURRENT_BUILDS)
+
+
 class BuildError(Exception):
     """Base class for build failures."""
 
@@ -428,4 +432,6 @@ async def schedule_build_run(build_id: UUID) -> None:
     """Background-task facade so routes never import builder internals."""
     from builder.runner import run_build
 
-    await run_build(build_id)
+    # Builds over the limit wait here and stay "queued" in the database.
+    async with _build_slots:
+        await run_build(build_id)

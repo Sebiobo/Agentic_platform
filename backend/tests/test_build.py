@@ -10,7 +10,12 @@ from db.session import async_session, engine
 from models.build import Build
 from models.project import Project
 from models.user import User
-from services.build import finish_build, reconcile_stale_builds
+from services.build import (
+    MAX_CONCURRENT_BUILDS,
+    finish_build,
+    reconcile_stale_builds,
+    schedule_build_run,
+)
 
 needs_database = pytest.mark.skipif(
     not os.environ.get("TEST_DATABASE_URL"), reason="TEST_DATABASE_URL is not set"
@@ -59,3 +64,22 @@ async def _restart_scenario() -> None:
 @needs_database
 def test_restart_fails_active_builds() -> None:
     asyncio.run(_restart_scenario())
+
+
+def test_concurrent_builds_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    running = peak = finished = 0
+
+    async def fake_run_build(build_id: uuid.UUID) -> None:
+        nonlocal running, peak, finished
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        finished += 1
+
+    async def scenario() -> None:
+        await asyncio.gather(*(schedule_build_run(uuid.uuid4()) for _ in range(6)))
+
+    monkeypatch.setattr("builder.runner.run_build", fake_run_build)
+    asyncio.run(scenario())
+    assert (peak, finished) == (MAX_CONCURRENT_BUILDS, 6)
