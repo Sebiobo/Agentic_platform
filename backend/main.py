@@ -12,7 +12,7 @@ from api.routes.preview import router as preview_router
 from api.routes.projects import router as projects_router
 from config import settings
 from db.session import async_session
-from services.build import reconcile_stale_builds
+from services.build import recover_after_restart
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         async with async_session() as db:
-            await reconcile_stale_builds(db)
+            await recover_after_restart(db)
     except Exception:
-        logger.exception("startup build reconciliation failed; continuing")
+        logger.exception("startup build recovery failed; continuing")
     yield
 
 

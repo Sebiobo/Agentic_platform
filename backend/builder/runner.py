@@ -235,6 +235,11 @@ def _discard_workspace(workspace: Path) -> None:
     shutil.rmtree(workspace, ignore_errors=True)
 
 
+def discard_attempts() -> None:
+    """Drop staging folders left behind by a previous server process."""
+    shutil.rmtree(_attempts_root(), ignore_errors=True)
+
+
 def _remove_legacy_workspace(promoted: Path, parent_build_id: UUID) -> None:
     """Drop the old build-id folder once a project-id folder supersedes it."""
     root = _workspace_root()

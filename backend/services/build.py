@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -117,20 +118,23 @@ async def _status_after_failed_build(db: AsyncSession, build: Build) -> str:
 
 
 async def reconcile_stale_builds(
-    db: AsyncSession, project_id: UUID | None = None
+    db: AsyncSession,
+    project_id: UUID | None = None,
+    *,
+    ignore_age: bool = False,
 ) -> int:
     """Fail queued/running builds older than any legitimate build duration.
 
     Builds run as in-process background tasks, so a restart orphans them in
     ``queued``/``running`` and blocks new builds. Stale ``generating``
-    projects (with no active build) are reset likewise. Returns the number
-    of builds reconciled.
+    projects (with no active build) are reset likewise. ``ignore_age`` fails
+    every active build, however recent. Returns the number of builds
+    reconciled.
     """
     now = datetime.now(UTC)
-    stale_stmt = select(Build).where(
-        Build.status.in_(ACTIVE_BUILD_STATUSES),
-        Build.updated_at < now - STALE_BUILD_AFTER,
-    )
+    stale_stmt = select(Build).where(Build.status.in_(ACTIVE_BUILD_STATUSES))
+    if not ignore_age:
+        stale_stmt = stale_stmt.where(Build.updated_at < now - STALE_BUILD_AFTER)
     if project_id is not None:
         stale_stmt = stale_stmt.where(Build.project_id == project_id)
     stale = list((await db.scalars(stale_stmt)).all())
@@ -148,11 +152,14 @@ async def reconcile_stale_builds(
 
     generating_stmt = select(Project).where(
         Project.status == "generating",
-        Project.updated_at < now - STALE_GENERATING_AFTER,
         Project.id.not_in(
             select(Build.project_id).where(Build.status.in_(ACTIVE_BUILD_STATUSES))
         ),
     )
+    if not ignore_age:
+        generating_stmt = generating_stmt.where(
+            Project.updated_at < now - STALE_GENERATING_AFTER
+        )
     if project_id is not None:
         generating_stmt = generating_stmt.where(Project.id == project_id)
     stuck = list((await db.scalars(generating_stmt)).all())
@@ -163,6 +170,18 @@ async def reconcile_stale_builds(
     if stuck:
         await db.commit()
     return len(stale)
+
+
+async def recover_after_restart(db: AsyncSession) -> None:
+    """Fail every build the previous process left behind and drop its files.
+
+    shortcut: assumes one server process. With several workers, a starting
+    worker would fail builds that are still running in another one.
+    """
+    from builder.runner import discard_attempts
+
+    await reconcile_stale_builds(db, ignore_age=True)
+    await asyncio.to_thread(discard_attempts)
 
 
 async def _insert_queued_build(
@@ -380,7 +399,8 @@ async def finish_build(
         try:
             async with async_session() as db:
                 build = await db.get(Build, build_id)
-                if build is None:
+                # Already reconciled as stale: a newer build may be running.
+                if build is None or build.status not in ACTIVE_BUILD_STATUSES:
                     return
                 build.status = status
                 build.phase = None
