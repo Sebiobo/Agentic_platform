@@ -101,19 +101,25 @@ RESPONSE_SCHEMA: dict[str, Any] = {
         },
         "assumptions": {
             "type": "ARRAY",
-            "description": "Assumptions made while planning.",
+            "description": "Assumptions made while planning, 500 characters each at most.",
             "items": {"type": "STRING"},
             "maxItems": 10,
         },
         "open_questions": {
             "type": "ARRAY",
-            "description": "Questions that need clarification before building.",
+            "description": (
+                "Questions that need clarification before building, "
+                "500 characters each at most."
+            ),
             "items": {"type": "STRING"},
             "maxItems": 10,
         },
         "acceptance_criteria": {
             "type": "ARRAY",
-            "description": "Criteria that define a successful build.",
+            "description": (
+                "Criteria that define a successful build, "
+                "500 characters each at most."
+            ),
             "items": {"type": "STRING"},
             "minItems": 1,
             "maxItems": 20,

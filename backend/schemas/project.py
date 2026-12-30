@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,6 +15,9 @@ ProjectStatus = Literal[
 ]
 
 
+PlanItem = Annotated[str, Field(max_length=500)]
+
+
 class PlannedFeature(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str = Field(min_length=1, max_length=500)
@@ -24,7 +27,7 @@ class PlannedFeature(BaseModel):
 class PlannedPage(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     purpose: str = Field(min_length=1, max_length=300)
-    features: list[str] = Field(default_factory=list, max_length=10)
+    features: list[PlanItem] = Field(default_factory=list, max_length=10)
 
 
 class ProjectPlan(BaseModel):
@@ -34,9 +37,9 @@ class ProjectPlan(BaseModel):
     features: list[PlannedFeature] = Field(min_length=1, max_length=15)
     pages: list[PlannedPage] = Field(min_length=1, max_length=10)
     design_direction: str = Field(min_length=1, max_length=500)
-    assumptions: list[str] = Field(default_factory=list, max_length=10)
-    open_questions: list[str] = Field(default_factory=list, max_length=10)
-    acceptance_criteria: list[str] = Field(min_length=1, max_length=20)
+    assumptions: list[PlanItem] = Field(default_factory=list, max_length=10)
+    open_questions: list[PlanItem] = Field(default_factory=list, max_length=10)
+    acceptance_criteria: list[PlanItem] = Field(min_length=1, max_length=20)
 
 
 class ProjectCreate(BaseModel):
