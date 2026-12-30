@@ -88,8 +88,17 @@ def test_busy_provider_is_retried(provider: Callable[..., list[str]]) -> None:
     assert hosts == ["api.groq.com"] * 2
 
 
-def test_failed_groq_falls_back_to_gemini(provider: Callable[..., list[str]]) -> None:
-    hosts = provider(httpx.Response(413), httpx.Response(200, json=GEMINI_OK))
+GROQ_BAD = {"choices": [{"message": {"content": "not json"}}]}
+GEMINI_BAD = {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}
+
+
+@pytest.mark.parametrize(
+    "groq_response", [httpx.Response(413), httpx.Response(200, json=GROQ_BAD)]
+)
+def test_failed_groq_falls_back_to_gemini(
+    provider: Callable[..., list[str]], groq_response: httpx.Response
+) -> None:
+    hosts = provider(groq_response, httpx.Response(200, json=GEMINI_OK))
     assert _request() == ["src/App.tsx"]
     assert hosts == ["api.groq.com", "generativelanguage.googleapis.com"]
 
@@ -106,7 +115,6 @@ def test_provider_details_are_not_in_the_error(
 
 
 def test_invalid_files_are_an_error(provider: Callable[..., list[str]]) -> None:
-    bad = {"choices": [{"message": {"content": "not json"}}]}
-    provider(httpx.Response(200, json=bad))
+    provider(httpx.Response(200, json=GROQ_BAD), httpx.Response(200, json=GEMINI_BAD))
     with pytest.raises(BuilderLLMInvalidOutput):
         _request()

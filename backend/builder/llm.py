@@ -391,9 +391,9 @@ async def _request_files(user_text: str) -> GeneratedFiles:
         return await _request_files_gemini(user_text)
     try:
         return await _request_files_groq(user_text)
-    except (BuilderLLMUnavailable, BuilderLLMTimeout) as groq_exc:
+    except BuilderLLMError as groq_exc:
         if not settings.GEMINI_API_KEY:
-            raise BuilderLLMUnavailable(
+            raise type(groq_exc)(
                 f"Groq provider failed: {groq_exc}; Gemini provider not configured"
             ) from groq_exc
         try:
