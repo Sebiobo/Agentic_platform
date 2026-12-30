@@ -10,7 +10,7 @@ from models.messages import Message
 from models.project import Project
 from schemas.project import ProjectPlan
 from services import llm
-from services.conversation import get_project_conversation, list_recent_messages
+from services.conversation import get_project_conversation, list_messages
 from services.project import (
     ALLOWED_PLAN_STATUSES,
     ProjectPlanConflictError,
@@ -91,7 +91,7 @@ async def generate_project_plan(
     if conversation is None:
         raise MissingProjectContextError("Project has no conversation")
 
-    messages = await list_recent_messages(
+    messages = await list_messages(
         db, user_id, conversation.id, limit=MAX_TRANSCRIPT_MESSAGES
     )
     if not messages or not any(message.role == "user" for message in messages):

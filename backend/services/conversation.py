@@ -101,29 +101,7 @@ async def list_messages(
     limit: int = 50,
     offset: int = 0,
 ) -> list[Message]:
-    result = await db.scalars(
-        select(Message)
-        .join(Conversation)
-        .join(Project)
-        .where(
-            Message.conversation_id == conversation_id,
-            Project.user_id == user_id,
-        )
-        .order_by(Message.created_at.asc(), Message.id.asc())
-        .limit(limit)
-        .offset(offset)
-    )
-    return list(result.all())
-
-
-async def list_recent_messages(
-    db: AsyncSession,
-    user_id: UUID,
-    conversation_id: UUID,
-    *,
-    limit: int = 100,
-) -> list[Message]:
-    """Latest ``limit`` messages in chronological order (for the planner)."""
+    """Latest ``limit`` messages, oldest first; ``offset`` skips newer ones."""
     result = await db.scalars(
         select(Message)
         .join(Conversation)
@@ -134,5 +112,6 @@ async def list_recent_messages(
         )
         .order_by(Message.created_at.desc(), Message.id.desc())
         .limit(limit)
+        .offset(offset)
     )
     return list(reversed(result.all()))

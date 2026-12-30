@@ -52,8 +52,20 @@ async def _scenario() -> None:
         ]:
             response = await client.request(method, url + path, headers=other)
             assert response.status_code == 404, (method, path)
+
+        conversation = await client.post(
+            "/api/conversations",
+            json={"project_id": created.json()["id"]},
+            headers=owner,
+        )
+        messages = f"/api/conversations/{conversation.json()['id']}/messages"
+        for content in ("one", "two", "three"):
+            await client.post(messages, json={"content": content}, headers=owner)
+        latest = await client.get(messages, params={"limit": 2}, headers=owner)
+        assert [m["content"] for m in latest.json()] == ["two", "three"]
+        assert (await client.get(messages, headers=other)).status_code == 404
     await engine.dispose()
 
 
-def test_other_users_project_is_not_found() -> None:
+def test_other_users_data_is_not_found_and_latest_messages_load() -> None:
     asyncio.run(_scenario())
