@@ -3,7 +3,7 @@
 The public entry point is ``run_build``. It is meant to run as a FastAPI
 background task: it claims the build in its own session, writes a fixed
 Vite scaffold plus LLM-supplied files under a per-build staging directory,
-runs ``npm run build`` there, and feeds compiler errors back to
+compiles it in Docker (see ``sandbox``), and feeds compiler errors back to
 the LLM for a bounded number of repair rounds. Generated files only ever
 land under ``src/`` or ``index.html`` inside that workspace, and the LLM
 has no say over ``package.json`` or the build commands themselves.
@@ -11,9 +11,7 @@ has no say over ``package.json`` or the build commands themselves.
 
 import asyncio
 import logging
-import os
 import shutil
-import subprocess
 from pathlib import Path, PurePosixPath
 from uuid import UUID
 
@@ -28,6 +26,7 @@ from builder.llm import (
     repair_app_files,
 )
 from config import settings
+from sandbox import DockerNotAvailableError, SandboxError, build_app
 from schemas.project import ProjectPlan
 from services.build import (
     MAX_ERROR_MESSAGE_CHARS,
@@ -43,34 +42,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 MAX_FILE_BYTES = 256 * 1024
 MAX_TOTAL_BYTES = 2 * 1024 * 1024
 
-# Fixed Vite + React + TypeScript scaffold (versions mirror frontend/).
+# Fixed Vite + React + TypeScript scaffold. package.json and its lockfile live
+# in sandbox/, which adds them to every build.
 SCAFFOLD_FILES: dict[str, str] = {
-    "package.json": """{
-  "name": "generated-app",
-  "private": true,
-  "version": "0.0.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^24.19.2",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.2",
-    "typescript": "~6.0.3",
-    "vite": "^8.3.4"
-  }
-}
-""",
     "vite.config.ts": """import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -294,9 +268,6 @@ def _promote_workspace(workspace: Path, project_id: UUID, build_id: UUID) -> Pat
 
     if moved_aside:
         shutil.rmtree(backup, ignore_errors=True)
-    # Saved good build = sources/config only; reinstall/rebuild on demand.
-    shutil.rmtree(final / "node_modules", ignore_errors=True)
-    shutil.rmtree(final / "dist", ignore_errors=True)
     return final
 
 
@@ -482,59 +453,6 @@ def _apply_deletions(workspace: Path, paths: list[str]) -> list[str]:
     return deleted
 
 
-# Sync subprocess in a thread: Windows' Selector loop rejects asyncio subprocess transports.
-def _run_command_sync(
-    workspace: Path, args: list[str], timeout: int
-) -> tuple[bool, str]:
-    executable = shutil.which(args[0]) or args[0]
-    command = [executable, *args[1:]]
-    if executable.lower().endswith((".cmd", ".bat")):
-        command = [os.environ.get("COMSPEC", "cmd.exe"), "/c", *command]
-    try:
-        result = subprocess.run(
-            command,
-            cwd=workspace,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        message = f"Command timed out after {timeout}s: {' '.join(args)}"
-        partial = "\n".join(
-            part.decode("utf-8", errors="replace") if isinstance(part, bytes) else part
-            for part in (exc.stdout, exc.stderr)
-            if part
-        )
-        return False, f"{message}\n{partial}" if partial else message
-    except FileNotFoundError as exc:
-        raise BuildFailure(
-            "npm_not_found", "npm executable was not found on PATH"
-        ) from exc
-    except OSError as exc:
-        raise BuildFailure("command_failed", f"Failed to start command: {exc}") from exc
-    output = "\n".join(part for part in (result.stdout, result.stderr) if part)
-    return result.returncode == 0, output
-
-
-async def _run_command(workspace: Path, args: list[str]) -> tuple[bool, str]:
-    timeout = settings.BUILD_COMMAND_TIMEOUT_SECONDS
-    return await asyncio.to_thread(_run_command_sync, workspace, args, timeout)
-
-
-async def _run_npm_build(workspace: Path) -> tuple[bool, str]:
-    npm = shutil.which("npm") or shutil.which("npm.cmd") or "npm"
-    if not (workspace / "node_modules").is_dir():
-        succeeded, output = await _run_command(
-            workspace, [npm, "install", "--no-audit", "--no-fund"]
-        )
-        if not succeeded:
-            return False, output
-    return await _run_command(workspace, [npm, "run", "build"])
-
-
 async def run_build(build_id: UUID) -> None:
     """Run the builder loop for one queued build; never raises."""
     try:
@@ -553,7 +471,14 @@ async def run_build(build_id: UUID) -> None:
         logger.info("build %s is not queued; nothing to run", build_id)
         return
 
-    project_id, plan_snapshot, kind, edit_instruction, parent_build_id = claimed
+    (
+        project_id,
+        attempt_number,
+        plan_snapshot,
+        kind,
+        edit_instruction,
+        parent_build_id,
+    ) = claimed
     workspace = _workspace_for(build_id)
     try:
         if not settings.GROQ_API_KEY and not settings.GEMINI_API_KEY:
@@ -616,7 +541,7 @@ async def run_build(build_id: UUID) -> None:
         for attempt in range(max_rounds + 1):
             await set_build_phase(build_id, "building")
             await asyncio.to_thread(_ensure_tailwind_import, workspace)
-            succeeded, output = await _run_npm_build(workspace)
+            succeeded, output = await build_app(project_id, attempt_number, workspace)
             if succeeded:
                 promoted = await asyncio.to_thread(
                     _promote_workspace, workspace, project_id, build_id
@@ -654,6 +579,16 @@ async def run_build(build_id: UUID) -> None:
                     "repair_failed", "LLM returned no valid repair files"
                 )
             written.update(repaired_files)
+    except SandboxError as exc:
+        logger.warning("build %s failed in the sandbox: %s", build_id, exc)
+        await asyncio.to_thread(_discard_workspace, workspace)
+        docker_missing = isinstance(exc, DockerNotAvailableError)
+        await finish_build(
+            build_id,
+            status="failed",
+            error_code="docker_unavailable" if docker_missing else "sandbox_failed",
+            error_message=_sanitize_error_message(str(exc), workspace),
+        )
     except BuildFailure as exc:
         logger.warning("build %s failed (%s): %s", build_id, exc.code, exc.message)
         await asyncio.to_thread(_discard_workspace, workspace)

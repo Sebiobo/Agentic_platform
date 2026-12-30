@@ -1,8 +1,9 @@
-"""Docker driver for previewing a project's latest good build.
+"""Docker driver for building generated apps and previewing the latest good one.
 
-The public entry points are ``start_preview``, ``stop_preview`` and
-``get_preview_state``. Each builds (once per project/attempt) and runs the
-generated app in a throwaway container published on loopback only.
+``build_app`` compiles a workspace into an image, one per project/attempt.
+Generated code only ever runs in Docker, never on the host.
+``start_preview``, ``stop_preview`` and ``get_preview_state`` run that image
+in a throwaway container published on loopback only.
 """
 
 import asyncio
@@ -99,20 +100,22 @@ def _safe_destination(workspace: Path, relative: str) -> Path | None:
     return destination
 
 
+# Fixed files copied into every workspace before a build: source -> destination.
+_CONTEXT_FILES = {
+    ".dockerignore": ".dockerignore",
+    "nginx.conf": ".preview/nginx.conf",
+    "package.json": "package.json",
+    "package-lock.json": "package-lock.json",
+}
+
+
 def _prepare_build_context(workspace: Path) -> None:
-    dockerignore_destination = _safe_destination(workspace, ".dockerignore")
-    nginx_destination = _safe_destination(workspace, ".preview/nginx.conf")
-    if dockerignore_destination is None or nginx_destination is None:
-        raise SandboxError("Preview build context escaped the workspace")
-    nginx_destination.parent.mkdir(parents=True, exist_ok=True)
-    dockerignore_destination.write_text(
-        (SANDBOX_DIR / ".dockerignore").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
-    nginx_destination.write_text(
-        (SANDBOX_DIR / "nginx.conf").read_text(encoding="utf-8"),
-        encoding="utf-8",
-    )
+    for source, relative in _CONTEXT_FILES.items():
+        destination = _safe_destination(workspace, relative)
+        if destination is None:
+            raise SandboxError("Preview build context escaped the workspace")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SANDBOX_DIR / source, destination)
 
 
 def _image_tag(project_id: UUID, attempt: int) -> str:
@@ -298,24 +301,33 @@ async def _wait_until_ready(
     raise PreviewStartError(f"{detail}\n{logs}".strip() if logs else detail)
 
 
-async def _ensure_image(project_id: UUID, attempt: int, workspace: Path) -> str:
-    image_tag = _image_tag(project_id, attempt)
-    ok, _output = await _run_docker(["image", "inspect", image_tag])
-    if ok:
-        return image_tag
+async def build_app(
+    project_id: UUID, attempt: int, workspace: Path
+) -> tuple[bool, str]:
+    """Build the workspace into this attempt's image; return (ok, output)."""
     await asyncio.to_thread(_prepare_build_context, workspace)
-    ok, output = await _run_docker(
+    return await _run_docker(
         [
             "build",
+            "--progress=plain",
             "-f",
             str(SANDBOX_DIR / "Dockerfile"),
             "-t",
-            image_tag,
+            _image_tag(project_id, attempt),
             str(workspace),
         ],
         cwd=BACKEND_DIR,
         timeout=settings.SANDBOX_BUILD_TIMEOUT_SECONDS,
     )
+
+
+async def _ensure_image(project_id: UUID, attempt: int, workspace: Path) -> str:
+    # Normally built by the builder; missing only if the image was removed.
+    image_tag = _image_tag(project_id, attempt)
+    ok, _output = await _run_docker(["image", "inspect", image_tag])
+    if ok:
+        return image_tag
+    ok, output = await build_app(project_id, attempt, workspace)
     if not ok:
         detail = _truncate(output) or "Docker image build failed"
         raise PreviewImageBuildError(detail)

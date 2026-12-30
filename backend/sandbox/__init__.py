@@ -1,4 +1,4 @@
-"""Preview sandbox: run a built project in Docker and serve it on loopback."""
+"""Docker sandbox: build generated apps and serve them on loopback."""
 
 from sandbox.runner import (
     DockerNotAvailableError,
@@ -7,6 +7,7 @@ from sandbox.runner import (
     PreviewStartError,
     PreviewState,
     SandboxError,
+    build_app,
     get_preview_state,
     start_preview,
     stop_preview,
@@ -19,6 +20,7 @@ __all__ = [
     "PreviewStartError",
     "PreviewState",
     "SandboxError",
+    "build_app",
     "get_preview_state",
     "start_preview",
     "stop_preview",

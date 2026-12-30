@@ -31,7 +31,6 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str | None = None
     BUILD_WORKSPACE_DIR: str = "../workspace"
     BUILD_MAX_REPAIR_ROUNDS: int = 3
-    BUILD_COMMAND_TIMEOUT_SECONDS: int = 300
     SANDBOX_BUILD_TIMEOUT_SECONDS: int = 600
     SANDBOX_START_TIMEOUT_SECONDS: int = 30
     # Comma-separated browser origins; empty disables CORS middleware.

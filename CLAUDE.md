@@ -10,7 +10,7 @@ AGENTS.md (imported above) holds setup, commands, layout and code conventions. T
 
 - PostgreSQL through `asyncpg`; `backend/.env.example` lists every setting. `SECRET_KEY` must be at least 32 characters and not a known placeholder, or the app fails at import.
 - `GEMINI_API_KEY` is required for planning. Building needs `GROQ_API_KEY` and/or `GEMINI_API_KEY`.
-- `npm` must be on the backend's PATH, since builds run on the host. Docker is needed only for previews.
+- Docker must be running for builds and previews. Generated code never runs on the host.
 
 ## Core flow: conversation -> plan -> build -> preview
 
@@ -22,9 +22,9 @@ planning -> needs_clarification | ready_for_approval -> approved -> generating -
 
 1. **Plan**: `services/planner.py` turns the stored conversation into a `ProjectPlan` using `services/llm.py` (Gemini). A plan with `open_questions` leads to `needs_clarification`. Plans can't be changed once approved, except after `failed`. The chat endpoints only store user messages; no LLM replies in chat.
 2. **Build**: `services/build.py` owns `Build` rows (`queued -> running -> succeeded | failed`) and all related project status changes. The route returns 202 and runs `builder/runner.py:run_build` as an in-process FastAPI background task. There is no external queue, so a restart orphans builds; `reconcile_stale_builds` fails them once they exceed a time threshold, at startup and before each new build.
-3. **Generate/repair loop**: the runner writes a fixed scaffold (`SCAFFOLD_FILES`) plus LLM files, runs `npm install` and `npm run build`, and sends compiler errors back to the LLM for up to `BUILD_MAX_REPAIR_ROUNDS` rounds. `builder/llm.py` tries Groq first and falls back to Gemini.
+3. **Generate/repair loop**: the runner writes a fixed scaffold (`SCAFFOLD_FILES`) plus LLM files, compiles them with `docker build` (`sandbox/runner.py:build_app`, no network during the compile step), and sends compiler errors back to the LLM for up to `BUILD_MAX_REPAIR_ROUNDS` rounds. `builder/llm.py` tries Groq first and falls back to Gemini.
 4. **Edit**: a `Build` with `kind="edit"`, allowed only from `preview_ready`. It starts from the last good sources. A failed edit returns the project to `preview_ready`, not `failed`, so the last good build stays usable.
-5. **Preview**: `services/preview.py` -> `sandbox/runner.py` builds a Docker image tagged with the build attempt and serves it from one container per project on a random `127.0.0.1` port. Starting a preview replaces a container that is running an older attempt.
+5. **Preview**: `services/preview.py` -> `sandbox/runner.py` serves the image the build produced (tagged with the build attempt) from one container per project on a random `127.0.0.1` port. Starting a preview replaces a container that is running an older attempt.
 
 ### Workspace on disk (`BUILD_WORKSPACE_DIR`, default `workspace/`)
 

@@ -17,7 +17,7 @@ from services.project import get_project
 logger = logging.getLogger(__name__)
 
 # There is no scaffold template yet; bump when the generated scaffold changes.
-BUILD_TEMPLATE_VERSION = "v2"
+BUILD_TEMPLATE_VERSION = "v3"
 
 MAX_ERROR_MESSAGE_CHARS = 4_000
 
@@ -30,13 +30,13 @@ BUILDABLE_PROJECT_STATUSES = {"approved", "failed"}
 # Worst-case builder duration (see builder/llm.py + builder/runner.py): each
 # LLM request may try 180s timeouts x3 attempts on Groq plus the Gemini
 # fallback, and there is one generation plus up to BUILD_MAX_REPAIR_ROUNDS
-# repairs; each repair round runs npm install + build at the command timeout.
+# repairs; each round runs one Docker build at the sandbox build timeout.
 _PROVIDER_CALL_SECONDS = 180 * 3 * 2 + 120  # + provider retry delays
 
 
 def _stale_build_threshold() -> timedelta:
     rounds = settings.BUILD_MAX_REPAIR_ROUNDS + 1
-    seconds = rounds * 2 * settings.BUILD_COMMAND_TIMEOUT_SECONDS
+    seconds = rounds * settings.SANDBOX_BUILD_TIMEOUT_SECONDS
     seconds += rounds * _PROVIDER_CALL_SECONDS
     return timedelta(seconds=seconds + 600)
 
@@ -347,7 +347,7 @@ async def get_build(
 
 async def claim_build(
     build_id: UUID,
-) -> tuple[UUID, dict[str, Any], str, str | None, UUID | None] | None:
+) -> tuple[UUID, int, dict[str, Any], str, str | None, UUID | None] | None:
     """Atomically-ish move a queued build to running and capture its plan."""
     async with async_session() as db:
         result = await db.scalars(
@@ -369,12 +369,20 @@ async def claim_build(
             project.status = "generating"
 
         project_id = build.project_id
+        attempt = build.attempt
         plan_snapshot = build.plan_snapshot
         kind = build.kind
         edit_instruction = build.edit_instruction
         parent_build_id = build.parent_build_id
         await db.commit()
-        return project_id, plan_snapshot, kind, edit_instruction, parent_build_id
+        return (
+            project_id,
+            attempt,
+            plan_snapshot,
+            kind,
+            edit_instruction,
+            parent_build_id,
+        )
 
 
 async def set_build_phase(build_id: UUID, phase: str) -> None:
