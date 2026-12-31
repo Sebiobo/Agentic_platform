@@ -10,6 +10,7 @@ import time
 from fastapi import HTTPException, status
 
 WINDOW_SECONDS = 60
+DAY_SECONDS = 24 * 60 * 60
 LOGIN_LIMIT = 10  # per IP per window
 # Higher than the IP limit, so one computer cannot lock a user out.
 LOGIN_EMAIL_LIMIT = 50  # per email per window
@@ -17,6 +18,11 @@ REGISTER_LIMIT = 5  # per IP per window
 PLANNER_LIMIT = 5  # per user per window (LLM call)
 BUILD_LIMIT = 10  # per user per window (build/edit creation)
 PREVIEW_LIMIT = 10  # per user per window (preview start)
+PREVIEW_STATUS_LIMIT = 60  # per user per window (preview read/stop)
+# Per user per day. These bound AI costs and how fast one user fills the database.
+PLANNER_DAILY_LIMIT = 50
+PROJECT_DAILY_LIMIT = 20
+MESSAGE_DAILY_LIMIT = 200
 
 
 class RateLimiter:
@@ -41,7 +47,11 @@ class RateLimiter:
             retry_after = max(1, math.ceil(self.window_seconds - (now - window_start)))
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many requests",
+                detail=(
+                    "You've reached the daily limit. Try again tomorrow."
+                    if self.window_seconds >= DAY_SECONDS
+                    else "Too many requests"
+                ),
                 headers={"Retry-After": str(retry_after)},
             )
         self._hits[key] = (window_start, count + 1)
@@ -53,3 +63,7 @@ register_limiter = RateLimiter(REGISTER_LIMIT)
 planner_limiter = RateLimiter(PLANNER_LIMIT)
 build_limiter = RateLimiter(BUILD_LIMIT)
 preview_limiter = RateLimiter(PREVIEW_LIMIT)
+preview_status_limiter = RateLimiter(PREVIEW_STATUS_LIMIT)
+planner_daily_limiter = RateLimiter(PLANNER_DAILY_LIMIT, DAY_SECONDS)
+project_daily_limiter = RateLimiter(PROJECT_DAILY_LIMIT, DAY_SECONDS)
+message_daily_limiter = RateLimiter(MESSAGE_DAILY_LIMIT, DAY_SECONDS)

@@ -108,6 +108,8 @@ async def save_project_plan(
         select(Project)
         .where(Project.id == project_id, Project.user_id == user_id)
         .with_for_update()
+        # The planner already loaded this row; check what the lock returned.
+        .execution_options(populate_existing=True)
     )
     project = result.first()
     if project is None:

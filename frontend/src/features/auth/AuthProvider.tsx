@@ -7,7 +7,7 @@ import {
 } from "react";
 import { setUnauthorizedHandler } from "../../lib/apiClient";
 import { clearToken, getToken } from "../../lib/token";
-import { getMe, type User } from "./api";
+import { getMe, logout as revokeTokens, type User } from "./api";
 import { AuthContext } from "./context";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -30,6 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    // Reads the token before it is cleared. Offline, only this device signs out.
+    void revokeTokens().catch(() => {});
     clearToken();
     setUser(null);
   }, []);

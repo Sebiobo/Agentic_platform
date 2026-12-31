@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import CurrentUser, DbSession
+from core.rate_limit import message_daily_limiter
 from models.conversations import Conversation
 from models.user import User
 from schemas.conversation import (
@@ -103,6 +104,7 @@ async def send_message(
     db: DbSession,
     current_user: CurrentUser,
 ) -> MessageRead:
+    message_daily_limiter.check(str(current_user.id))
     conversation = await get_owned_conversation(db, current_user, conversation_id)
     return await add_message(
         db=db,

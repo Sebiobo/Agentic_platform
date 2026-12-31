@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from api.deps import CurrentUser, DbSession
 from config import settings
-from core.rate_limit import preview_limiter
+from core.rate_limit import preview_limiter, preview_status_limiter
 from schemas.preview import PreviewRead
 from services.preview import (
     DockerNotAvailableError,
@@ -96,6 +96,7 @@ async def read_project_preview(
     db: DbSession,
     current_user: CurrentUser,
 ) -> PreviewRead:
+    preview_status_limiter.check(str(current_user.id))
     try:
         state = await read_preview_state(db, current_user.id, project_id)
     except PreviewProjectNotFoundError:
@@ -127,6 +128,7 @@ async def stop_project_preview_route(
     db: DbSession,
     current_user: CurrentUser,
 ) -> PreviewRead:
+    preview_status_limiter.check(str(current_user.id))
     try:
         state = await stop_project_preview(db, current_user.id, project_id)
     except PreviewProjectNotFoundError:

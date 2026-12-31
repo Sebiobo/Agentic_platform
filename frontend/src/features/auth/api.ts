@@ -56,6 +56,11 @@ export async function login(email: string, password: string): Promise<Token> {
   return res.json();
 }
 
+/** Revokes the user's tokens, which signs them out on every device. */
+export async function logout(): Promise<void> {
+  await apiFetch("/api/auth/logout", { method: "POST" });
+}
+
 export async function getMe(): Promise<User> {
   const res = await apiFetch("/api/auth/me");
   if (!res.ok) throw new Error("Not authenticated");

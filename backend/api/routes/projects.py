@@ -4,7 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, status
 
 from api.deps import CurrentUser, DbSession
-from core.rate_limit import planner_limiter
+from core.rate_limit import (
+    planner_daily_limiter,
+    planner_limiter,
+    project_daily_limiter,
+)
 from schemas.project import ProjectCreate, ProjectPlan, ProjectRead
 from services.llm import (
     LLMInvalidOutput,
@@ -43,6 +47,7 @@ async def create_new_project(
     db: DbSession,
     current_user: CurrentUser,
 ) -> ProjectRead:
+    project_daily_limiter.check(str(current_user.id))
     return await create_project(db, current_user.id, payload)
 
 
@@ -113,6 +118,7 @@ async def generate_project_plan_for_project(
     current_user: CurrentUser,
 ) -> ProjectRead:
     planner_limiter.check(str(current_user.id))
+    planner_daily_limiter.check(str(current_user.id))
     try:
         project = await generate_project_plan(db, current_user.id, project_id)
     except ProjectNotFoundError:
